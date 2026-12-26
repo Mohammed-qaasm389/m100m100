@@ -1,9 +1,9 @@
-﻿-- Ø§Ù„Ù…Ø±Ø­Ù„Ø© 1: Ø¯Ø¹Ù… Ø³Ø¹Ø± Ø§Ù„ØªÙƒÙ„ÙØ© Ù„Ù„ÙˆØ­Ø¯Ø© (unit_cost_fils) ÙÙŠ Ø¯ÙˆØ§Ù„ Ø§Ù„ÙÙˆØ§ØªÙŠØ± ÙˆØ§Ù„Ø§Ø³ØªÙŠØ±Ø§Ø¯.
--- Ø¥Ø¶Ø§ÙÙŠ ÙÙ‚Ø·: Ù„Ø§ ÙŠÙ†Ø´Ø¦ Ø£Ø¹Ù…Ø¯Ø© Ø£Ùˆ Ø¬Ø¯Ø§ÙˆÙ„ Ø£Ùˆ triggers Ø£Ùˆ Ø³ÙŠØ§Ø³Ø§Øª RLSØŒ ÙˆÙ„Ø§ ÙŠØ­Ø°Ù Ø£ÙŠ Ø¯Ø§Ù„Ø© Ù‚Ø§Ø¦Ù…Ø©.
--- ÙƒÙ„ Ø§Ù„Ù…Ø¨Ø§Ù„Øº Ø¨Ø§Ù„ÙÙ„Ø³ (bigint): 1 Ø¯.Ùƒ = 1000 ÙÙ„Ø³.
--- unit_cost_fils Ø§Ø®ØªÙŠØ§Ø±ÙŠØ› NULL ÙŠØ¹Ù†ÙŠ Â«ØªÙƒÙ„ÙØ© ØºÙŠØ± Ù…Ø­Ø¯Ø¯Ø©Â»ØŒ ÙˆØ§Ù„Ø£ØµÙ†Ø§Ù Ø§Ù„Ù‚Ø¯ÙŠÙ…Ø© ØªØ¨Ù‚Ù‰ NULL.
+﻿-- المرحلة 1: دعم سعر التكلفة للوحدة (unit_cost_fils) في دوال الفواتير والاستيراد.
+-- إضافي فقط: لا ينشئ أعمدة أو جداول أو triggers أو سياسات RLS، ولا يحذف أي دالة قائمة.
+-- كل المبالغ بالفلس (bigint): 1 د.ك = 1000 فلس.
+-- unit_cost_fils اختياري؛ NULL يعني «تكلفة غير محددة»، والأصناف القديمة تبقى NULL.
 
--- 1) Ø¯Ø§Ù„Ø© Ø¬Ø¯ÙŠØ¯Ø© Ø¨Ø§Ø³Ù… Ø¬Ø¯ÙŠØ¯ Ù„Ø£Ù† Ù†ÙˆØ¹ Ø§Ù„Ø¥Ø±Ø¬Ø§Ø¹ Ø§Ø®ØªÙ„Ù (Ù„Ø§ Ù†Ø­Ø°Ù private.prepare_lines Ø§Ù„Ù‚Ø¯ÙŠÙ…Ø©).
+-- 1) دالة جديدة باسم جديد لأن نوع الإرجاع اختلف (لا نحذف private.prepare_lines القديمة).
 create or replace function private.prepare_lines_with_cost(p_items jsonb)
 returns table (
   line_no integer,
@@ -30,15 +30,15 @@ declare
   v_count integer;
 begin
   if p_items is null or jsonb_typeof(p_items) <> 'array' then
-    raise exception 'Ø£Ø¶Ù Ø¨Ù†Ø¯Ø§Ù‹ ÙˆØ§Ø­Ø¯Ø§Ù‹ Ø¹Ù„Ù‰ Ø§Ù„Ø£Ù‚Ù„' using errcode = '22023';
+    raise exception 'أضف بنداً واحداً على الأقل' using errcode = '22023';
   end if;
 
   v_count := jsonb_array_length(p_items);
   if v_count < 1 then
-    raise exception 'Ø£Ø¶Ù Ø¨Ù†Ø¯Ø§Ù‹ ÙˆØ§Ø­Ø¯Ø§Ù‹ Ø¹Ù„Ù‰ Ø§Ù„Ø£Ù‚Ù„' using errcode = '22023';
+    raise exception 'أضف بنداً واحداً على الأقل' using errcode = '22023';
   end if;
   if v_count > 100 then
-    raise exception 'Ø¹Ø¯Ø¯ Ø§Ù„Ø¨Ù†ÙˆØ¯ Ø£ÙƒØ¨Ø± Ù…Ù† Ø§Ù„Ø­Ø¯ Ø§Ù„Ù…Ø³Ù…ÙˆØ­' using errcode = '22023';
+    raise exception 'عدد البنود أكبر من الحد المسموح' using errcode = '22023';
   end if;
 
   for v_item in
@@ -47,38 +47,38 @@ begin
     v_line_no := v_line_no + 1;
     v_desc := btrim(coalesce(v_item->>'description', ''));
     if v_desc = '' then
-      raise exception 'ÙˆØµÙ Ø§Ù„Ø¨Ù†Ø¯ Ù…Ø·Ù„ÙˆØ¨' using errcode = '22023';
+      raise exception 'وصف البند مطلوب' using errcode = '22023';
     end if;
     if char_length(v_desc) > 500 then
-      raise exception 'ÙˆØµÙ Ø§Ù„Ø¨Ù†Ø¯ Ø·ÙˆÙŠÙ„ Ø¬Ø¯Ø§Ù‹' using errcode = '22023';
+      raise exception 'وصف البند طويل جداً' using errcode = '22023';
     end if;
 
     begin
       v_qty := (v_item->>'quantity')::numeric;
     exception
       when others then
-        raise exception 'Ø§Ù„ÙƒÙ…ÙŠØ© ØºÙŠØ± ØµØ§Ù„Ø­Ø©' using errcode = '22023';
+        raise exception 'الكمية غير صالحة' using errcode = '22023';
     end;
 
     if v_qty is null or v_qty <= 0 then
-      raise exception 'Ø§Ù„ÙƒÙ…ÙŠØ© ÙŠØ¬Ø¨ Ø£Ù† ØªÙƒÙˆÙ† Ø£ÙƒØ¨Ø± Ù…Ù† ØµÙØ±' using errcode = '22023';
+      raise exception 'الكمية يجب أن تكون أكبر من صفر' using errcode = '22023';
     end if;
     if v_qty > 1000000 or v_qty <> trunc(v_qty, 3) then
-      raise exception 'Ø§Ù„ÙƒÙ…ÙŠØ© ØºÙŠØ± ØµØ§Ù„Ø­Ø©' using errcode = '22023';
+      raise exception 'الكمية غير صالحة' using errcode = '22023';
     end if;
 
     begin
       v_price := (v_item->>'unit_price_fils')::bigint;
     exception
       when others then
-        raise exception 'Ø³Ø¹Ø± Ø§Ù„ÙˆØ­Ø¯Ø© ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+        raise exception 'سعر الوحدة غير صالح' using errcode = '22023';
     end;
 
     if v_price is null or v_price < 0 or v_price > 1000000000000 then
-      raise exception 'Ø³Ø¹Ø± Ø§Ù„ÙˆØ­Ø¯Ø© Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ÙŠÙƒÙˆÙ† Ø³Ø§Ù„Ø¨Ø§Ù‹' using errcode = '22023';
+      raise exception 'سعر الوحدة لا يمكن أن يكون سالباً' using errcode = '22023';
     end if;
 
-    -- Ø§Ù„ØªÙƒÙ„ÙØ© Ø§Ø®ØªÙŠØ§Ø±ÙŠØ©: ØºÙŠØ§Ø¨ Ø§Ù„Ù…ÙØªØ§Ø­ Ø£Ùˆ Ù‚ÙŠÙ…ØªÙ‡ NULL ØªØ¹Ù†ÙŠ Â«ØºÙŠØ± Ù…Ø­Ø¯Ø¯Ø©Â».
+    -- التكلفة اختيارية: غياب المفتاح أو قيمته NULL تعني «غير محددة».
     v_has_cost := jsonb_typeof(v_item) = 'object' and jsonb_exists(v_item, 'unit_cost_fils');
     v_cost := null;
     if v_has_cost and nullif(btrim(coalesce(v_item->>'unit_cost_fils', '')), '') is not null then
@@ -86,16 +86,16 @@ begin
         v_cost := (v_item->>'unit_cost_fils')::bigint;
       exception
         when others then
-          raise exception 'Ø³Ø¹Ø± Ø§Ù„ØªÙƒÙ„ÙØ© ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+          raise exception 'سعر التكلفة غير صالح' using errcode = '22023';
       end;
       if v_cost < 0 or v_cost > 1000000000000 then
-        raise exception 'Ø³Ø¹Ø± Ø§Ù„ØªÙƒÙ„ÙØ© ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+        raise exception 'سعر التكلفة غير صالح' using errcode = '22023';
       end if;
     end if;
 
     v_line := trunc((((v_qty * 1000) * v_price) + 500) / 1000)::bigint;
     if v_line < 0 then
-      raise exception 'Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ø¨Ù†Ø¯ ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'إجمالي البند غير صالح' using errcode = '22023';
     end if;
 
     line_no := v_line_no;
@@ -112,9 +112,9 @@ $$;
 
 revoke all on function private.prepare_lines_with_cost(jsonb) from public, anon, authenticated;
 
--- 2) ØªØ­Ø¯ÙŠØ« save_invoice Ø¨Ù†ÙØ³ Ø§Ù„ØªÙˆÙ‚ÙŠØ¹ ÙˆØ§Ù„Ø­ÙØ¸ Ø¹Ù„Ù‰ ÙƒÙ„ Ø§Ù„ØªØ­Ù‚Ù‚Ø§Øª ÙˆØ§Ù„ØµÙ„Ø§Ø­ÙŠØ§Øª.
--- Ø¹Ù†Ø¯ Ø§Ù„ØªØ¹Ø¯ÙŠÙ„ ØªÙØ­ÙØ¸ ØªÙƒÙ„ÙØ© Ø§Ù„Ø£ØµÙ†Ø§Ù Ø§Ù„Ø­Ø§Ù„ÙŠØ© Ø¥Ù† Ù„Ù… ØªÙØ±Ø³Ù„ ØªÙƒÙ„ÙØ© Ø¬Ø¯ÙŠØ¯Ø© ÙÙŠ Ø§Ù„Ø¨Ù†Ø¯ØŒ
--- Ø¨Ù…Ø·Ø§Ø¨Ù‚Ø© Ø§Ù„ÙˆØµÙ ÙÙ‚Ø·Ø› ÙˆØ¹Ù†Ø¯ ØºÙŠØ§Ø¨ Ø§Ù„ØªØ·Ø§Ø¨Ù‚ Ø£Ùˆ ØªÙƒØ±Ø§Ø± Ø§Ù„ÙˆØµÙ Ø¨ØªÙƒØ§Ù„ÙŠÙ Ù…Ø®ØªÙ„ÙØ© ØªÙØ®Ø²ÙŽÙ‘Ù† NULL.
+-- 2) تحديث save_invoice بنفس التوقيع والحفظ على كل التحققات والصلاحيات.
+-- عند التعديل تُحفظ تكلفة الأصناف الحالية إن لم تُرسل تكلفة جديدة في البند،
+-- بمطابقة الوصف فقط؛ وعند غياب التطابق أو تكرار الوصف بتكاليف مختلفة تُخزَّن NULL.
 create or replace function public.save_invoice(
   p_invoice_id bigint,
   p_invoice_date date,
@@ -142,25 +142,25 @@ declare
   v_result jsonb;
 begin
   if v_uid is null then
-    raise exception 'ÙŠØ¬Ø¨ ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø¯Ø®ÙˆÙ„' using errcode = '42501';
+    raise exception 'يجب تسجيل الدخول' using errcode = '42501';
   end if;
   if v_name = '' then
-    raise exception 'Ø§Ø³Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„ Ù…Ø·Ù„ÙˆØ¨' using errcode = '22023';
+    raise exception 'اسم العميل مطلوب' using errcode = '22023';
   end if;
   if char_length(v_name) > 200 then
-    raise exception 'Ø§Ø³Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„ Ø·ÙˆÙŠÙ„ Ø¬Ø¯Ø§Ù‹' using errcode = '22023';
+    raise exception 'اسم العميل طويل جداً' using errcode = '22023';
   end if;
   if v_phone = '' then
-    raise exception 'Ø±Ù‚Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„ Ù…Ø·Ù„ÙˆØ¨' using errcode = '22023';
+    raise exception 'رقم العميل مطلوب' using errcode = '22023';
   end if;
   if char_length(v_phone) > 30 then
-    raise exception 'Ø±Ù‚Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„ Ø·ÙˆÙŠÙ„ Ø¬Ø¯Ø§Ù‹' using errcode = '22023';
+    raise exception 'رقم العميل طويل جداً' using errcode = '22023';
   end if;
   if p_invoice_date is null then
-    raise exception 'ØªØ§Ø±ÙŠØ® Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ù…Ø·Ù„ÙˆØ¨' using errcode = '22023';
+    raise exception 'تاريخ الفاتورة مطلوب' using errcode = '22023';
   end if;
   if p_tax_percent is null or p_tax_percent < 0 or p_tax_percent > 100 or p_tax_percent <> trunc(p_tax_percent, 3) then
-    raise exception 'Ù†Ø³Ø¨Ø© Ø§Ù„Ø¶Ø±ÙŠØ¨Ø© ÙŠØ¬Ø¨ Ø£Ù† ØªÙƒÙˆÙ† Ø¨ÙŠÙ† 0 Ùˆ 100' using errcode = '22023';
+    raise exception 'نسبة الضريبة يجب أن تكون بين 0 و 100' using errcode = '22023';
   end if;
 
   v_tax := trunc(p_tax_percent, 3);
@@ -207,10 +207,10 @@ begin
     returning id into v_invoice_id;
 
     if v_invoice_id is null then
-      raise exception 'Ø§Ù„ÙØ§ØªÙˆØ±Ø© ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯Ø©' using errcode = 'P0002';
+      raise exception 'الفاتورة غير موجودة' using errcode = 'P0002';
     end if;
 
-    -- Ø§Ù„ØªÙ‚Ø· Ø§Ù„ØªÙƒÙ„ÙØ© Ø§Ù„Ø­Ø§Ù„ÙŠØ© Ù‚Ø¨Ù„ Ø­Ø°Ù Ø§Ù„Ø¨Ù†ÙˆØ¯ Ø§Ù„Ù‚Ø¯ÙŠÙ…Ø© Ù„Ø§Ø³ØªØ¹Ø§Ø¯ØªÙ‡Ø§ Ø¹Ù†Ø¯ ØºÙŠØ§Ø¨ Ø§Ù„Ù…ÙØªØ§Ø­.
+    -- التقط التكلفة الحالية قبل حذف البنود القديمة لاستعادتها عند غياب المفتاح.
     select coalesce(jsonb_agg(
       jsonb_build_object(
         'description', btrim(lower(item.description)),
@@ -248,7 +248,7 @@ begin
     case
       when lines.has_cost_key then lines.unit_cost_fils
       else (
-        -- Ù…Ø·Ø§Ø¨Ù‚Ø© Ø¨Ø§Ù„ÙˆØµÙ ÙÙ‚Ø·: ØªØ·Ø§Ø¨Ù‚ ÙˆØ§Ø­Ø¯ ÙˆØ§Ø¶Ø­ ÙŠÙØ­ÙØ¸ØŒ ÙˆØªÙƒØ±Ø§Ø± Ø¨ØªÙƒØ§Ù„ÙŠÙ Ù…Ø®ØªÙ„ÙØ© Ø£Ùˆ ØºÙŠØ§Ø¨ Ø§Ù„ØªØ·Ø§Ø¨Ù‚ => NULL
+        -- مطابقة بالوصف فقط: تطابق واحد واضح يُحفظ، وتكرار بتكاليف مختلفة أو غياب التطابق => NULL
         select case
           when count(*) > 0
             and bool_and(old_item->>'unit_cost_fils' is not null)
@@ -285,7 +285,7 @@ begin
     where user_id = v_uid
       and next_number = v_number;
     if not found then
-      raise exception 'ØªØ¹Ø°Ø± ØªØ®ØµÙŠØµ Ø±Ù‚Ù… Ø§Ù„ÙØ§ØªÙˆØ±Ø©' using errcode = '40001';
+      raise exception 'تعذر تخصيص رقم الفاتورة' using errcode = '40001';
     end if;
   end if;
 
@@ -326,9 +326,9 @@ begin
 end;
 $$;
 
--- 3) ØªØ­Ø¯ÙŠØ« import_backup Ø¨Ù†ÙØ³ Ø§Ù„ØªÙˆÙ‚ÙŠØ¹: ÙŠÙ‚Ø¨Ù„ Ø§Ù„Ù…Ù„ÙØ§Øª Ø§Ù„Ù‚Ø¯ÙŠÙ…Ø© Ø¨Ù„Ø§ ØªÙƒÙ„ÙØ©
--- (ØªÙØ®Ø²ÙŽÙ‘Ù† NULL) ÙˆØ§Ù„Ù…Ù„ÙØ§Øª Ø§Ù„Ø¬Ø¯ÙŠØ¯Ø© Ø§Ù„ØªÙŠ ØªØ­Ù…Ù„ unit_cost_fils.
--- Ø³Ù„ÙˆÙƒ shop_settings Ø£Ø¨Ù‚ÙŠ ÙƒÙ…Ø§ Ù‡Ùˆ ÙÙŠ Ø§Ù„Ø¯Ø§Ù„Ø© Ø§Ù„Ø­Ø§Ù„ÙŠØ© (on conflict do update).
+-- 3) تحديث import_backup بنفس التوقيع: يقبل الملفات القديمة بلا تكلفة
+-- (تُخزَّن NULL) والملفات الجديدة التي تحمل unit_cost_fils.
+-- سلوك shop_settings أبقي كما هو في الدالة الحالية (on conflict do update).
 create or replace function public.import_backup(p_payload jsonb)
 returns jsonb
 language plpgsql
@@ -360,10 +360,10 @@ declare
   v_logo_path text;
 begin
   if v_uid is null then
-    raise exception 'ÙŠØ¬Ø¨ ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø¯Ø®ÙˆÙ„' using errcode = '42501';
+    raise exception 'يجب تسجيل الدخول' using errcode = '42501';
   end if;
   if p_payload is null or jsonb_typeof(p_payload) <> 'object' then
-    raise exception 'Ù…Ù„Ù Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ø§Ø­ØªÙŠØ§Ø·ÙŠØ© ØªØ§Ù„Ù' using errcode = '22023';
+    raise exception 'ملف النسخة الاحتياطية تالف' using errcode = '22023';
   end if;
 
   insert into public.invoice_counters as counters (user_id, next_number)
@@ -376,21 +376,21 @@ begin
     v_shop_name := btrim(coalesce(v_settings->>'shop_name', ''));
     v_shop_phone := btrim(coalesce(v_settings->>'shop_phone', ''));
     if char_length(v_shop_name) > 200 or char_length(v_shop_phone) > 30 then
-      raise exception 'Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„Ù…ØªØ¬Ø± ÙÙŠ Ø§Ù„Ù…Ù„Ù ØºÙŠØ± ØµØ§Ù„Ø­Ø©' using errcode = '22023';
+      raise exception 'بيانات المتجر في الملف غير صالحة' using errcode = '22023';
     end if;
     begin
       v_default_tax := coalesce((v_settings->>'default_tax_percent')::numeric, 0);
     exception
       when others then
-        raise exception 'Ù†Ø³Ø¨Ø© Ø§Ù„Ø¶Ø±ÙŠØ¨Ø© ÙÙŠ Ø§Ù„Ù…Ù„Ù ØºÙŠØ± ØµØ§Ù„Ø­Ø©' using errcode = '22023';
+        raise exception 'نسبة الضريبة في الملف غير صالحة' using errcode = '22023';
     end;
     if v_default_tax < 0 or v_default_tax > 100 or v_default_tax <> trunc(v_default_tax, 3) then
-      raise exception 'Ù†Ø³Ø¨Ø© Ø§Ù„Ø¶Ø±ÙŠØ¨Ø© ÙŠØ¬Ø¨ Ø£Ù† ØªÙƒÙˆÙ† Ø¨ÙŠÙ† 0 Ùˆ 100' using errcode = '22023';
+      raise exception 'نسبة الضريبة يجب أن تكون بين 0 و 100' using errcode = '22023';
     end if;
 
     v_logo_path := nullif(btrim(coalesce(v_settings->>'logo_path', '')), '');
     if v_logo_path is not null and v_logo_path <> v_uid::text || '/logo.jpg' then
-      raise exception 'Ù…Ø³Ø§Ø± Ø§Ù„Ø´Ø¹Ø§Ø± ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'مسار الشعار غير صالح' using errcode = '22023';
     end if;
 
     insert into public.shop_settings (
@@ -418,7 +418,7 @@ begin
   end if;
 
   if jsonb_exists(p_payload, 'invoices') and jsonb_typeof(p_payload->'invoices') <> 'array' then
-    raise exception 'Ù…Ù„Ù Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ø§Ø­ØªÙŠØ§Ø·ÙŠØ© ØªØ§Ù„Ù' using errcode = '22023';
+    raise exception 'ملف النسخة الاحتياطية تالف' using errcode = '22023';
   end if;
 
   for v_invoice in
@@ -428,10 +428,10 @@ begin
       v_number := (v_invoice->>'invoice_number')::bigint;
     exception
       when others then
-        raise exception 'Ø±Ù‚Ù… ÙØ§ØªÙˆØ±Ø© ÙÙŠ Ø§Ù„Ù…Ù„Ù ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+        raise exception 'رقم فاتورة في الملف غير صالح' using errcode = '22023';
     end;
     if v_number is null or v_number < 1 then
-      raise exception 'Ø±Ù‚Ù… ÙØ§ØªÙˆØ±Ø© ÙÙŠ Ø§Ù„Ù…Ù„Ù ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'رقم فاتورة في الملف غير صالح' using errcode = '22023';
     end if;
 
     if v_number = any (v_seen) or exists (
@@ -448,10 +448,10 @@ begin
     v_name := btrim(coalesce(v_invoice->>'customer_name', ''));
     v_phone := btrim(coalesce(v_invoice->>'customer_phone', ''));
     if v_name = '' or char_length(v_name) > 200 then
-      raise exception 'Ø§Ø³Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„ ÙÙŠ Ø§Ù„Ù…Ù„Ù Ù…Ø·Ù„ÙˆØ¨' using errcode = '22023';
+      raise exception 'اسم العميل في الملف مطلوب' using errcode = '22023';
     end if;
     if v_phone = '' or char_length(v_phone) > 30 then
-      raise exception 'Ø±Ù‚Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„ ÙÙŠ Ø§Ù„Ù…Ù„Ù Ù…Ø·Ù„ÙˆØ¨' using errcode = '22023';
+      raise exception 'رقم العميل في الملف مطلوب' using errcode = '22023';
     end if;
 
     begin
@@ -459,10 +459,10 @@ begin
       v_tax := (v_invoice->>'tax_percent')::numeric;
     exception
       when others then
-        raise exception 'Ø¨ÙŠØ§Ù†Ø§Øª ÙØ§ØªÙˆØ±Ø© ÙÙŠ Ø§Ù„Ù…Ù„Ù ØºÙŠØ± ØµØ§Ù„Ø­Ø©' using errcode = '22023';
+        raise exception 'بيانات فاتورة في الملف غير صالحة' using errcode = '22023';
     end;
     if v_date is null or v_tax is null or v_tax < 0 or v_tax > 100 or v_tax <> trunc(v_tax, 3) then
-      raise exception 'Ø¨ÙŠØ§Ù†Ø§Øª ÙØ§ØªÙˆØ±Ø© ÙÙŠ Ø§Ù„Ù…Ù„Ù ØºÙŠØ± ØµØ§Ù„Ø­Ø©' using errcode = '22023';
+      raise exception 'بيانات فاتورة في الملف غير صالحة' using errcode = '22023';
     end if;
     v_tax_milli := trunc(v_tax * 1000)::bigint;
 
@@ -537,10 +537,10 @@ begin
       v_requested := (p_payload->>'next_number')::bigint;
     exception
       when others then
-        raise exception 'Ø¹Ø¯Ø§Ø¯ Ø§Ù„ÙÙˆØ§ØªÙŠØ± ÙÙŠ Ø§Ù„Ù…Ù„Ù ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+        raise exception 'عداد الفواتير في الملف غير صالح' using errcode = '22023';
     end;
     if v_requested < 1 then
-      raise exception 'Ø¹Ø¯Ø§Ø¯ Ø§Ù„ÙÙˆØ§ØªÙŠØ± ÙÙŠ Ø§Ù„Ù…Ù„Ù ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'عداد الفواتير في الملف غير صالح' using errcode = '22023';
     end if;
   else
     v_requested := 1;
@@ -561,7 +561,7 @@ begin
 end;
 $$;
 
--- 4) Ø§Ù„ØµÙ„Ø§Ø­ÙŠØ§Øª ÙƒÙ…Ø§ ÙƒØ§Ù†Øª ØªÙ…Ø§Ù…Ø§Ù‹ (CREATE OR REPLACE ÙŠØ­ØªÙØ¸ Ø¨Ù‡Ø§ØŒ ÙˆÙ†Ø¹ÙŠØ¯ ØªØ£ÙƒÙŠØ¯Ù‡Ø§ ØµØ±Ø§Ø­Ø©Ù‹).
+-- 4) الصلاحيات كما كانت تماماً (CREATE OR REPLACE يحتفظ بها، ونعيد تأكيدها صراحةً).
 revoke all on function public.save_invoice(bigint, date, text, text, numeric, jsonb) from public, anon, authenticated;
 revoke all on function public.import_backup(jsonb) from public, anon, authenticated;
 
@@ -570,10 +570,10 @@ grant execute on function public.import_backup(jsonb) to authenticated;
 
 grant execute on function public.save_invoice(bigint, date, text, text, numeric, jsonb) to service_role;
 grant execute on function public.import_backup(jsonb) to service_role;
--- Ø§Ù„Ù…Ø±Ø­Ù„Ø© 2: Ø§Ù‚ØªØ±Ø§Ø­ Ø§Ù„Ø£ØµÙ†Ø§Ù Ø§Ù„Ù…Ø¨Ø§Ø¹Ø© Ø³Ø§Ø¨Ù‚Ø§Ù‹ Ù…Ù† Ù‚Ø§Ø¹Ø¯Ø© Ø§Ù„Ø¨ÙŠØ§Ù†Ø§Øª (Ø¨Ø¯ÙˆÙ† Ø¬Ø¯ÙˆÙ„ Ù…Ù†ØªØ¬Ø§Øª).
--- Ø¯Ø§Ù„Ø© Ù‚Ø±Ø§Ø¡Ø© ÙÙ‚Ø· ØªØ¹ØªÙ…Ø¯ RLS Ø§Ù„Ø­Ø§Ù„ÙŠ Ø¹Ù„Ù‰ invoices/invoice_itemsØŒ ÙÙ„Ø§ ØªØ±Ù‰ Ø¥Ù„Ø§ Ø£ØµÙ†Ø§Ù Ø§Ù„Ù…Ø³ØªØ®Ø¯Ù… Ø§Ù„Ù…Ø³Ø¬Ù‘Ù„.
--- Ø¨Ø­Ø« Ø¬Ø²Ø¦ÙŠØŒ Ø¨Ø¯ÙˆÙ† ØªÙƒØ±Ø§Ø± (distinct on Ø§Ù„ÙˆØµÙ)ØŒ ÙˆØ£Ø­Ø¯Ø« Ø§Ø³ØªØ®Ø¯Ø§Ù… Ø­Ø³Ø¨ ØªØ§Ø±ÙŠØ® Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø«Ù… Ø§Ù„Ø£Ø­Ø¯Ø«.
--- Ù„Ø§ ØªÙÙ†Ø´Ø¦ Ø¬Ø¯Ø§ÙˆÙ„ ÙˆÙ„Ø§ Ø£Ø¹Ù…Ø¯Ø© ÙˆÙ„Ø§ ØªØ¹Ø¯Ù‘Ù„ Ø£ÙŠ Ø¯Ø§Ù„Ø© Ù‚Ø§Ø¦Ù…Ø©.
+-- المرحلة 2: اقتراح الأصناف المباعة سابقاً من قاعدة البيانات (بدون جدول منتجات).
+-- دالة قراءة فقط تعتمد RLS الحالي على invoices/invoice_items، فلا ترى إلا أصناف المستخدم المسجّل.
+-- بحث جزئي، بدون تكرار (distinct on الوصف)، وأحدث استخدام حسب تاريخ الفاتورة ثم الأحدث.
+-- لا تُنشئ جداول ولا أعمدة ولا تعدّل أي دالة قائمة.
 
 create or replace function public.suggest_items(
   p_query text,
@@ -615,11 +615,11 @@ $$;
 
 revoke all on function public.suggest_items(text, integer) from public, anon, authenticated;
 grant execute on function public.suggest_items(text, integer) to authenticated;
--- Ø§Ù„Ù…Ø±Ø­Ù„Ø© 3: Ø¯ÙˆØ§Ù„ Ø­ÙØ¸ ÙˆØ­Ø°Ù Ø³Ù†Ø¯Ø§Øª Ø§Ù„Ù…ØµØ±ÙˆÙØ§Øª.
--- Ø¥Ø¶Ø§ÙÙŠ ÙÙ‚Ø·: Ù„Ø§ ÙŠÙ†Ø´Ø¦ Ø¬Ø¯Ø§ÙˆÙ„ ÙˆÙ„Ø§ Ø£Ø¹Ù…Ø¯Ø© ÙˆÙ„Ø§ triggers ÙˆÙ„Ø§ Ø³ÙŠØ§Ø³Ø§Øª RLSØŒ ÙˆÙ„Ø§ ÙŠØ¹Ø¯Ù‘Ù„ Ø£ÙŠ Ø¯Ø§Ù„Ø© Ù‚Ø§Ø¦Ù…Ø©.
--- expense_number ÙŠÙØ®ØµÙŽÙ‘Øµ ØªÙ„Ù‚Ø§Ø¦ÙŠØ§Ù‹ Ø¹Ø¨Ø± trigger Ø§Ù„Ø¬Ø¯ÙˆÙ„ Ù…Ù† expense_countersØŒ
--- Ù„Ø°Ù„Ùƒ Ù„Ø§ ØªÙØ¯Ø±Ø¬ Ø§Ù„Ø¯Ø§Ù„Ø© expense_number ÙÙŠ Ø¹Ù…Ù„ÙŠØ© Ø§Ù„Ø¥Ø¯Ø±Ø§Ø¬ ÙˆÙ„Ø§ ØªØ¹Ø¯Ù‘Ù„Ù‡ Ø¹Ù†Ø¯ Ø§Ù„ØªØ¹Ø¯ÙŠÙ„.
--- ÙƒÙ„ Ø§Ù„Ù…Ø¨Ø§Ù„Øº Ø¨Ø§Ù„ÙÙ„Ø³ (bigint): 1 Ø¯.Ùƒ = 1000 ÙÙ„Ø³.
+-- المرحلة 3: دوال حفظ وحذف سندات المصروفات.
+-- إضافي فقط: لا ينشئ جداول ولا أعمدة ولا triggers ولا سياسات RLS، ولا يعدّل أي دالة قائمة.
+-- expense_number يُخصَّص تلقائياً عبر trigger الجدول من expense_counters،
+-- لذلك لا تُدرج الدالة expense_number في عملية الإدراج ولا تعدّله عند التعديل.
+-- كل المبالغ بالفلس (bigint): 1 د.ك = 1000 فلس.
 
 create or replace function public.save_expense(
   p_expense_id bigint,
@@ -641,22 +641,22 @@ declare
   v_result jsonb;
 begin
   if v_uid is null then
-    raise exception 'ÙŠØ¬Ø¨ ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø¯Ø®ÙˆÙ„' using errcode = '42501';
+    raise exception 'يجب تسجيل الدخول' using errcode = '42501';
   end if;
   if p_expense_date is null then
-    raise exception 'ØªØ§Ø±ÙŠØ® Ø§Ù„Ù…ØµØ±ÙˆÙ Ù…Ø·Ù„ÙˆØ¨' using errcode = '22023';
+    raise exception 'تاريخ المصروف مطلوب' using errcode = '22023';
   end if;
-  if v_category not in ('Ø¥ÙŠØ¬Ø§Ø±', 'Ø±ÙˆØ§ØªØ¨', 'ÙƒÙ‡Ø±Ø¨Ø§Ø¡ ÙˆÙ…Ø§Ø¡', 'ØµÙŠØ§Ù†Ø©', 'Ù†Ù‚Ù„', 'Ø£Ø®Ø±Ù‰') then
-    raise exception 'ØªØµÙ†ÙŠÙ Ø§Ù„Ù…ØµØ±ÙˆÙ ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+  if v_category not in ('إيجار', 'رواتب', 'كهرباء وماء', 'صيانة', 'نقل', 'أخرى') then
+    raise exception 'تصنيف المصروف غير صالح' using errcode = '22023';
   end if;
   if v_description = '' then
-    raise exception 'Ø¨ÙŠØ§Ù† Ø§Ù„Ù…ØµØ±ÙˆÙ Ù…Ø·Ù„ÙˆØ¨' using errcode = '22023';
+    raise exception 'بيان المصروف مطلوب' using errcode = '22023';
   end if;
   if char_length(v_description) > 500 then
-    raise exception 'Ø¨ÙŠØ§Ù† Ø§Ù„Ù…ØµØ±ÙˆÙ Ø·ÙˆÙŠÙ„ Ø¬Ø¯Ø§Ù‹' using errcode = '22023';
+    raise exception 'بيان المصروف طويل جداً' using errcode = '22023';
   end if;
   if p_amount_fils is null or p_amount_fils <= 0 or p_amount_fils > 1000000000000 then
-    raise exception 'Ø§Ù„Ù…Ø¨Ù„Øº ÙŠØ¬Ø¨ Ø£Ù† ÙŠÙƒÙˆÙ† Ø£ÙƒØ¨Ø± Ù…Ù† ØµÙØ±' using errcode = '22023';
+    raise exception 'المبلغ يجب أن يكون أكبر من صفر' using errcode = '22023';
   end if;
 
   if p_expense_id is null then
@@ -686,7 +686,7 @@ begin
     returning id into v_expense_id;
 
     if v_expense_id is null then
-      raise exception 'Ø³Ù†Ø¯ Ø§Ù„Ù…ØµØ±ÙˆÙ ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯' using errcode = 'P0002';
+      raise exception 'سند المصروف غير موجود' using errcode = 'P0002';
     end if;
   end if;
 
@@ -719,7 +719,7 @@ declare
   v_deleted bigint;
 begin
   if v_uid is null then
-    raise exception 'ÙŠØ¬Ø¨ ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø¯Ø®ÙˆÙ„' using errcode = '42501';
+    raise exception 'يجب تسجيل الدخول' using errcode = '42501';
   end if;
 
   delete from public.expenses
@@ -728,7 +728,7 @@ begin
   returning id into v_deleted;
 
   if v_deleted is null then
-    raise exception 'Ø³Ù†Ø¯ Ø§Ù„Ù…ØµØ±ÙˆÙ ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯' using errcode = 'P0002';
+    raise exception 'سند المصروف غير موجود' using errcode = 'P0002';
   end if;
 end;
 $$;
@@ -741,13 +741,13 @@ grant execute on function public.delete_expense(bigint) to authenticated;
 
 grant execute on function public.save_expense(bigint, date, text, text, bigint) to service_role;
 grant execute on function public.delete_expense(bigint) to service_role;
--- Ø§Ù„Ù…Ø±Ø­Ù„Ø© 5: Ø§Ø³ØªÙŠØ±Ø§Ø¯ Ø§Ù„Ù…ØµØ±ÙˆÙØ§Øª Ù…Ù† Ù…Ù„Ù JSON Ø¯ÙˆÙ† Ø­Ø°Ù Ø£Ùˆ ØªÙƒØ±Ø§Ø±.
--- Ø¥Ø¶Ø§ÙÙŠ ÙÙ‚Ø·: Ù„Ø§ ÙŠÙ†Ø´Ø¦ Ø¬Ø¯Ø§ÙˆÙ„ ÙˆÙ„Ø§ Ø£Ø¹Ù…Ø¯Ø© ÙˆÙ„Ø§ triggers ÙˆÙ„Ø§ Ø³ÙŠØ§Ø³Ø§Øª RLSØŒ ÙˆÙ„Ø§ ÙŠØ¹Ø¯Ù‘Ù„ Ø£ÙŠ Ø¯Ø§Ù„Ø© Ù‚Ø§Ø¦Ù…Ø©.
--- expense_number ÙŠÙØ®ØµÙŽÙ‘Øµ ØªÙ„Ù‚Ø§Ø¦ÙŠØ§Ù‹ Ø¹Ø¨Ø± trigger Ø§Ù„Ø¬Ø¯ÙˆÙ„ Ù…Ù† expense_countersØŒ
--- ÙÙ„Ø§ ÙŠÙØ¯Ø±Ø¬ ÙÙŠ Ø§Ù„Ø¥Ø¯Ø±Ø§Ø¬ ÙˆÙ„Ø§ ÙŠÙØ¹Ø¯ÙŽÙ‘Ù„ØŒ ÙˆÙ„Ø§ ØªÙÙ…Ø³Ù‘ expense_counters Ù…Ø¨Ø§Ø´Ø±Ø©.
--- Ø§Ù„ØªÙƒØ±Ø§Ø± ÙŠÙÙ…Ù†Ø¹ Ø¨Ù…Ø·Ø§Ø¨Ù‚Ø© (Ø§Ù„ØªØ§Ø±ÙŠØ®ØŒ Ø§Ù„ØªØµÙ†ÙŠÙØŒ Ø§Ù„Ø¨ÙŠØ§Ù†ØŒ Ø§Ù„Ù…Ø¨Ù„Øº) Ù„Ù„Ù…Ø³ØªØ®Ø¯Ù… Ù†ÙØ³Ù‡ØŒ
--- ÙˆÙŠØ´Ù…Ù„ Ø°Ù„Ùƒ Ø§Ù„ØªÙƒØ±Ø§Ø± Ø¯Ø§Ø®Ù„ Ø§Ù„Ù…Ù„Ù Ù†ÙØ³Ù‡ Ù„Ø£Ù† Ø§Ù„ØµÙÙˆÙ ØªÙØ¯Ø±Ø¬ ÙˆØ§Ø­Ø¯Ø§Ù‹ ØªÙ„Ùˆ Ø§Ù„Ø¢Ø®Ø±.
--- ÙƒÙ„ Ø§Ù„Ù…Ø¨Ø§Ù„Øº Ø¨Ø§Ù„ÙÙ„Ø³ (bigint): 1 Ø¯.Ùƒ = 1000 ÙÙ„Ø³.
+-- المرحلة 5: استيراد المصروفات من ملف JSON دون حذف أو تكرار.
+-- إضافي فقط: لا ينشئ جداول ولا أعمدة ولا triggers ولا سياسات RLS، ولا يعدّل أي دالة قائمة.
+-- expense_number يُخصَّص تلقائياً عبر trigger الجدول من expense_counters،
+-- فلا يُدرج في الإدراج ولا يُعدَّل، ولا تُمسّ expense_counters مباشرة.
+-- التكرار يُمنع بمطابقة (التاريخ، التصنيف، البيان، المبلغ) للمستخدم نفسه،
+-- ويشمل ذلك التكرار داخل الملف نفسه لأن الصفوف تُدرج واحداً تلو الآخر.
+-- كل المبالغ بالفلس (bigint): 1 د.ك = 1000 فلس.
 
 create or replace function public.import_expenses(p_expenses jsonb)
 returns jsonb
@@ -767,47 +767,47 @@ declare
   v_skipped integer := 0;
 begin
   if v_uid is null then
-    raise exception 'ÙŠØ¬Ø¨ ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø¯Ø®ÙˆÙ„' using errcode = '42501';
+    raise exception 'يجب تسجيل الدخول' using errcode = '42501';
   end if;
 
   if p_expenses is null then
     return jsonb_build_object('inserted', 0, 'skipped', 0);
   end if;
   if jsonb_typeof(p_expenses) <> 'array' then
-    raise exception 'Ù‚Ø§Ø¦Ù…Ø© Ø§Ù„Ù…ØµØ±ÙˆÙØ§Øª ØºÙŠØ± ØµØ§Ù„Ø­Ø©' using errcode = '22023';
+    raise exception 'قائمة المصروفات غير صالحة' using errcode = '22023';
   end if;
 
   for v_item in select value from jsonb_array_elements(p_expenses)
   loop
     if jsonb_typeof(v_item) <> 'object' then
-      raise exception 'ØµÙ Ù…ØµØ±ÙˆÙ ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'صف مصروف غير صالح' using errcode = '22023';
     end if;
 
     if btrim(coalesce(v_item->>'expense_date', '')) !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
-      raise exception 'ØªØ§Ø±ÙŠØ® Ù…ØµØ±ÙˆÙ ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'تاريخ مصروف غير صالح' using errcode = '22023';
     end if;
     begin
       v_date := (v_item->>'expense_date')::date;
     exception when others then
-      raise exception 'ØªØ§Ø±ÙŠØ® Ù…ØµØ±ÙˆÙ ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'تاريخ مصروف غير صالح' using errcode = '22023';
     end;
 
     v_category := btrim(coalesce(v_item->>'category', ''));
-    if v_category not in ('Ø¥ÙŠØ¬Ø§Ø±', 'Ø±ÙˆØ§ØªØ¨', 'ÙƒÙ‡Ø±Ø¨Ø§Ø¡ ÙˆÙ…Ø§Ø¡', 'ØµÙŠØ§Ù†Ø©', 'Ù†Ù‚Ù„', 'Ø£Ø®Ø±Ù‰') then
-      raise exception 'ØªØµÙ†ÙŠÙ Ù…ØµØ±ÙˆÙ ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+    if v_category not in ('إيجار', 'رواتب', 'كهرباء وماء', 'صيانة', 'نقل', 'أخرى') then
+      raise exception 'تصنيف مصروف غير صالح' using errcode = '22023';
     end if;
 
     v_description := btrim(coalesce(v_item->>'description', ''));
     if v_description = '' or char_length(v_description) > 500 then
-      raise exception 'Ø¨ÙŠØ§Ù† Ù…ØµØ±ÙˆÙ ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'بيان مصروف غير صالح' using errcode = '22023';
     end if;
 
     if btrim(coalesce(v_item->>'amount_fils', '')) !~ '^[0-9]+$' then
-      raise exception 'Ù…Ø¨Ù„Øº Ù…ØµØ±ÙˆÙ ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'مبلغ مصروف غير صالح' using errcode = '22023';
     end if;
     v_amount_fils := (v_item->>'amount_fils')::bigint;
     if v_amount_fils <= 0 or v_amount_fils > 1000000000000 then
-      raise exception 'Ù…Ø¨Ù„Øº Ù…ØµØ±ÙˆÙ ØºÙŠØ± ØµØ§Ù„Ø­' using errcode = '22023';
+      raise exception 'مبلغ مصروف غير صالح' using errcode = '22023';
     end if;
 
     select exists (
@@ -850,4 +850,3 @@ grant execute on function public.import_expenses(jsonb) to service_role;
 
 -- إعادة تحميل كاش مخطط PostgREST حتى تتعرّف الواجهة على الدوال/الأعمدة الجديدة فوراً
 NOTIFY pgrst, 'reload schema';
-

@@ -16,7 +16,7 @@ export default function ShopPrintHeader({ settings }) {
           <img
             src={logoUrl}
             alt="شعار المحل"
-            className="h-24 object-contain"
+            className="h-36 w-36 shrink-0 rounded-full border border-gray-300 object-cover"
           />
         )}
       </div>

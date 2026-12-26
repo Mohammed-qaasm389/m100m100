@@ -9,7 +9,8 @@ import {
   useLocation,
 } from "react-router-dom";
 
-import { ToastContainer, Slide } from "react-toastify";
+import { ToastContainer, cssTransition, toast } from "react-toastify";
+
 import {
   Menu,
   X,
@@ -39,7 +40,94 @@ import ExpensePrint from "./pages/ExpensePrint";
 import ProfitReport from "./pages/ProfitReport";
 import Settings from "./pages/Settings";
 
+// حركة التنبيهات
+const iosTransition = cssTransition({
+  enter: "ios-in",
+  exit: "ios-out",
+});
+
+// تحويل الأخطاء إلى العربية
+const getArabicError = (error) => {
+  const message = error?.message?.toLowerCase() || "";
+
+  if (
+    message.includes("invalid login credentials") ||
+    message.includes("invalid email or password")
+  ) {
+    return "البريد الإلكتروني أو كلمة المرور غير صحيحة";
+  }
+
+  if (message.includes("email not confirmed")) {
+    return "يرجى تأكيد البريد الإلكتروني أولاً";
+  }
+
+  if (message.includes("too many requests") || message.includes("rate limit")) {
+    return "عدد المحاولات كبير، يرجى المحاولة لاحقاً";
+  }
+
+  if (message.includes("network") || message.includes("fetch failed")) {
+    return "تعذر الاتصال بالخادم، تحقق من الإنترنت";
+  }
+
+  if (message.includes("duplicate key")) {
+    return "هذه البيانات موجودة مسبقاً";
+  }
+
+  if (message.includes("permission denied")) {
+    return "ليس لديك صلاحية لتنفيذ هذه العملية";
+  }
+
+  if (message.includes("jwt") || message.includes("unauthorized")) {
+    return "انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً";
+  }
+
+  return "حدث خطأ، يرجى المحاولة مرة أخرى";
+};
+
 export default function App() {
+  // الأصوات
+  useEffect(() => {
+    const sounds = {
+      success: new Audio("/success.mp3"),
+      error: new Audio("/error.mp3"),
+      warning: new Audio("/error.mp3"),
+    };
+
+    const unlock = () => {
+      Object.values(sounds).forEach((sound) => {
+        sound.muted = true;
+
+        sound
+          .play()
+          .then(() => {
+            sound.pause();
+            sound.currentTime = 0;
+          })
+          .catch(() => {})
+          .finally(() => {
+            sound.muted = false;
+          });
+      });
+    };
+
+    window.addEventListener("click", unlock, { once: true });
+
+    const unsubscribe = toast.onChange((item) => {
+      if (item.status !== "added") return;
+
+      const sound = sounds[item.type];
+      if (!sound) return;
+
+      sound.currentTime = 0;
+      sound.play().catch(() => {});
+    });
+
+    return () => {
+      window.removeEventListener("click", unlock);
+      unsubscribe();
+    };
+  }, []);
+
   return (
     <>
       <Content />
@@ -48,7 +136,7 @@ export default function App() {
         position="top-center"
         autoClose={3000}
         rtl
-        transition={Slide}
+        transition={iosTransition}
         className="toast-lux"
       />
     </>
@@ -68,15 +156,21 @@ function Content() {
     staleTime: Infinity,
   });
 
-  const logout = useMutation({ mutationFn: signOut });
+  const logout = useMutation({
+    mutationFn: signOut,
+    onError: (error) => {
+      toast.error(getArabicError(error));
+    },
+  });
 
+  // مراقبة جلسة Supabase
   useEffect(() => {
     if (!supabase) return;
 
     const { data } = supabase.auth.onAuthStateChange((_event, next) => {
       const old = queryClient.getQueryData(queryKeys.session);
 
-      if (old?.user.id !== next?.user.id) {
+      if (old?.user?.id !== next?.user?.id) {
         queryClient.removeQueries({
           predicate: (q) => q.queryKey[0] !== "session",
         });
@@ -88,10 +182,12 @@ function Content() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  // إغلاق القائمة عند تغيير الصفحة
   useEffect(() => {
     setMenuOpen(false);
   }, [location.pathname]);
 
+  // منع تمرير الصفحة عند فتح القائمة
   useEffect(() => {
     if (!menuOpen) return;
 
@@ -110,6 +206,32 @@ function Content() {
     };
   }, [menuOpen]);
 
+  // مراقبة أخطاء React Query
+  useEffect(() => {
+    const showError = (event) => {
+      if (event.type !== "updated" || event.action.type !== "error") {
+        return;
+      }
+
+      const error = event.action.error;
+      const message = getArabicError(error);
+
+      toast.error(message, {
+        toastId: message,
+      });
+    };
+
+    const offQueries = queryClient.getQueryCache().subscribe(showError);
+
+    const offMutations = queryClient.getMutationCache().subscribe(showError);
+
+    return () => {
+      offQueries();
+      offMutations();
+    };
+  }, []);
+
+  // شروط العرض بعد جميع Hooks
   if (supabaseConfigError) {
     return <ErrorBox error={supabaseConfigError} />;
   }
@@ -153,13 +275,12 @@ function Content() {
     },
   ];
 
-  // نفس ألوان وروح التصميم الأصلي
   const link = `
-  btn-2
-  flex items-center justify-center gap-2
-  rounded-md px-4 py-3
-  hover:-translate-y-0.5
-`;
+    btn-2
+    flex items-center justify-center gap-2
+    whitespace-nowrap rounded-md px-4 py-3
+    hover:-translate-y-0.5
+  `;
 
   const menuVariants = {
     hidden: {
@@ -205,7 +326,7 @@ function Content() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 lg:px-8">
+    <div className="w-full max-w-none px-4 py-5 sm:px-6 lg:px-6">
       {/* HEADER */}
 
       <header
@@ -215,7 +336,7 @@ function Content() {
           p-3 shadow-sm
           ${menuOpen ? "z-[120]" : "z-40"}
         `}>
-        <div className="flex min-h-[76px] items-center justify-between gap-4">
+        <div className="flex min-h-[76px] items-center justify-between gap-4 sm:justify-center">
           {/* LOGO */}
 
           <NavLink
@@ -226,10 +347,11 @@ function Content() {
               src="/mmmm.png"
               alt="شركة الجميل"
               className="
-                h-16 w-auto max-w-[240px]
+                h-20 w-auto max-w-[240px]
                 object-contain
                 transition-transform duration-300
                 hover:scale-105
+                sm:h-24 sm:max-w-[360px]
               "
             />
           </NavLink>
@@ -244,12 +366,9 @@ function Content() {
             aria-expanded={menuOpen}
             aria-controls="mobile-menu"
             className="
-  btn-2
-  flex h-12 w-12 shrink-0
-  items-center justify-center
-  p-0
-  sm:hidden
-">
+              btn-2 flex h-12 w-12 shrink-0
+              items-center justify-center p-0 sm:hidden
+            ">
             <AnimatePresence mode="wait" initial={false}>
               {menuOpen ? (
                 <motion.span
@@ -272,33 +391,11 @@ function Content() {
               )}
             </AnimatePresence>
           </motion.button>
-
-          {/* DESKTOP LINKS */}
-
-          <div className="hidden items-center gap-2 lg:flex">
-            {links.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end} className={link}>
-                <Icon size={19} />
-                {label}
-              </NavLink>
-            ))}
-
-            <button
-              className="
-                btn-2 ms-2 flex items-center gap-2
-                hover:-translate-y-0.5
-              "
-              disabled={logout.isPending}
-              onClick={handleLogout}>
-              <LogOut size={19} />
-              تسجيل الخروج
-            </button>
-          </div>
         </div>
 
-        {/* TABLET LINKS */}
+        {/* DESKTOP LINKS */}
 
-        <div className="mt-3 hidden flex-wrap items-center gap-2 border-t border-[#e3e9f7] pt-3 sm:flex lg:hidden">
+        <div className="mt-4 hidden flex-wrap items-center justify-center gap-3 border-t border-[#e3e9f7] pt-4 sm:flex">
           {links.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className={link}>
               <Icon size={18} />
@@ -307,11 +404,11 @@ function Content() {
           ))}
 
           <button
-            className="btn-2 ms-auto flex items-center gap-2"
+            className="btn-2 flex items-center gap-2 px-4 py-3 whitespace-nowrap hover:-translate-y-0.5"
             disabled={logout.isPending}
             onClick={handleLogout}>
             <LogOut size={18} />
-            تسجيل الخروج
+            {logout.isPending ? "جارٍ تسجيل الخروج…" : "تسجيل الخروج"}
           </button>
         </div>
       </header>
@@ -330,17 +427,16 @@ function Content() {
             className="
               no-print fixed inset-0 z-[100]
               flex flex-col overflow-y-auto
-              bg-[#f0f1f6]
-              sm:hidden
+              bg-[#f0f1f6] sm:hidden
             ">
             {/* MENU TOP */}
 
             <div
               className="
-              flex min-h-[85px] items-center
-              justify-between border-b border-[#c9d8f5]
-              bg-white px-6
-            ">
+                flex min-h-[85px] items-center
+                justify-between border-b border-[#c9d8f5]
+                bg-white px-6
+              ">
               <img
                 src="/mmmm.png"
                 alt="شركة الجميل"
@@ -368,15 +464,14 @@ function Content() {
                       to={to}
                       end={end}
                       onClick={() => setMenuOpen(false)}
-                      className={`
+                      className={({ isActive }) => `
                         flex min-h-[64px] items-center
                         justify-between rounded-xl
                         border px-5 py-4
                         font-bold transition-all duration-300
                         active:scale-[0.98]
                         ${
-                          location.pathname === to ||
-                          (to === "/" && location.pathname === "/")
+                          isActive
                             ? "border-[#466bb0] bg-[#466bb0] text-white shadow-md"
                             : "border-[#d5dae2] bg-white text-[#466bb0] hover:border-[#466bb0] hover:bg-[#e3eafa]"
                         }
@@ -409,7 +504,6 @@ function Content() {
                     disabled:opacity-50
                   ">
                   <LogOut size={21} />
-
                   {logout.isPending ? "جارٍ تسجيل الخروج…" : "تسجيل الخروج"}
                 </button>
               </motion.div>

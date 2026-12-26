@@ -11,6 +11,7 @@ import {
   suggestItems,
 } from "../services/invoiceService";
 import { getSettings } from "../services/settingsService";
+import { supabase } from "../lib/supabase";
 import { queryKeys } from "../lib/queryKeys";
 import {
   formatFils,
@@ -125,9 +126,7 @@ function Suggest({
       {showList && (
         <ul className="absolute inset-x-0 z-20 mt-1 max-h-60 overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">
           {loading && (
-            <li className="px-3 py-2.5 text-sm text-slate-500">
-              جارٍ البحث…
-            </li>
+            <li className="px-3 py-2.5 text-sm text-slate-500">جارٍ البحث…</li>
           )}
           {!loading && error && (
             <li className="px-3 py-2.5 text-sm text-red-600">
@@ -205,10 +204,7 @@ function useItemSuggestions(userId, text) {
     const price = milliToInput(item.unit_price_fils);
     const cost =
       item.unit_cost_fils == null ? "" : milliToInput(item.unit_cost_fils);
-    const hint = [
-      price ? `بيع ${price}` : "",
-      cost ? `تكلفة ${cost}` : "",
-    ]
+    const hint = [price ? `بيع ${price}` : "", cost ? `تكلفة ${cost}` : ""]
       .filter(Boolean)
       .join(" · ");
     return {
@@ -225,7 +221,10 @@ function useItemSuggestions(userId, text) {
     loading: query.isFetching,
     error: query.error,
     showEmpty:
-      term.length >= 1 && query.isSuccess && !query.isFetching && !options.length,
+      term.length >= 1 &&
+      query.isSuccess &&
+      !query.isFetching &&
+      !options.length,
   };
 }
 
@@ -242,9 +241,15 @@ function ItemRow({ row, userId, canRemove, onChange, onRemove }) {
           options={suggestions.options}
           loading={suggestions.loading}
           error={suggestions.error}
-          emptyMessage={suggestions.showEmpty ? "لا توجد أصناف سابقة مطابقة" : ""}
+          emptyMessage={
+            suggestions.showEmpty ? "لا توجد أصناف سابقة مطابقة" : ""
+          }
           onPick={(p) =>
-            onChange({ description: p.description, price: p.price, cost: p.cost })
+            onChange({
+              description: p.description,
+              price: p.price,
+              cost: p.cost,
+            })
           }
         />
       </div>
@@ -286,6 +291,25 @@ function ItemRow({ row, userId, canRemove, onChange, onRemove }) {
   );
 }
 
+// يحفظ الفاتورة ثم يحفظ ملاحظاتها
+async function saveInvoiceWithNotes({ notes, ...payload }) {
+  const data = await saveInvoice(payload);
+  if (notes !== undefined && (payload.invoiceId || notes.trim())) {
+    const { error } = await supabase.rpc("set_invoice_notes", {
+      p_invoice_id: data.id,
+      p_notes: notes,
+    });
+    if (error)
+      toast.warning(
+        `انحفظت الفاتورة لكن الملاحظات ما انحفظت: ${error.message}`,
+        {
+          autoClose: 8000,
+        },
+      );
+  }
+  return data;
+}
+
 function Editor({ userId, old, tax }) {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -294,6 +318,7 @@ function Editor({ userId, old, tax }) {
     name: old?.customer_name ?? "",
     phone: old?.customer_phone ?? "",
     tax: String(old?.tax_percent ?? tax),
+    notes: old?.notes ?? "",
   }));
   const [items, setItems] = useState(
     () =>
@@ -319,7 +344,7 @@ function Editor({ userId, old, tax }) {
   const taxFils = taxAmountFils(subtotal, taxMilli) ?? 0;
 
   const save = useMutation({
-    mutationFn: saveInvoice,
+    mutationFn: saveInvoiceWithNotes,
     onSuccess: (data, sent) => {
       toast.success(sent.invoiceId ? "تم تعديل الفاتورة" : "تم إضافة الفاتورة");
       if (data.costWarning)
@@ -417,6 +442,8 @@ function Editor({ userId, old, tax }) {
       customerName: f.name,
       customerPhone: f.phone.trim(),
       taxPercent: taxMilli / 1000,
+      // لا نمسح الملاحظات المحفوظة إذا لم تُقرأ من القاعدة
+      notes: old && old.notes === undefined ? undefined : f.notes,
       items: rows.map((r) => ({
         description: r.description,
         quantity: milliToInput(r.q),
@@ -494,6 +521,18 @@ function Editor({ userId, old, tax }) {
           onClick={() => setItems([...items, emptyItem()])}>
           <CircleFadingPlus aria-hidden="true" />
         </button>
+      </Section>
+
+      <Section title="ملاحظات">
+        <textarea
+          className="w-full p-3"
+          rows={3}
+          maxLength={1000}
+          value={f.notes}
+          onChange={set("notes")}
+          aria-label="ملاحظات الفاتورة"
+          placeholder="مثال: كفالة سنة على القطعة"
+        />
       </Section>
 
       <Section title="الملخص">

@@ -196,20 +196,32 @@ td {
 }
 
 .toast-lux .Toastify__toast.toast-field {
-  --toastify-icon-color-warning: #466bb0;
-  --toastify-color-progress-warning: linear-gradient(to left, #00eaff, #466bb0);
+  --toastify-icon-color-warning: #f5b301;
+  --toastify-color-progress-warning: linear-gradient(to left, #ffd84d, #f5b301);
   background: #fff;
   color: #222831;
-  border: 1px solid #c9d8f5;
-  border-inline-start: 6px solid #466bb0;
+  border: 1px solid #f9e2a0;
+  border-inline-start: 6px solid #f5b301;
   border-radius: 12px;
-  box-shadow: 0 12px 30px rgba(70, 107, 176, 0.25);
+  box-shadow: 0 12px 30px rgba(245, 179, 1, 0.25);
 }
 
 .toast-lux .toast-field .Toastify__close-button {
-  color: #466bb0;
+  color: #f5b301;
+}
+.toast-lux .Toastify__toast.Toastify__toast--error {
+  --toastify-icon-color-error: #dc2626;
+  --toastify-color-progress-error: linear-gradient(to left, #ff8a8a, #dc2626);
+  background: #fff;
+  color: #222831;
+  border: 1px solid #fecaca;
+  border-inline-start: 6px solid #dc2626;
+  box-shadow: 0 12px 30px rgba(220, 38, 38, 0.25);
 }
 
+.toast-lux .Toastify__toast--error .Toastify__close-button {
+  color: #dc2626;
+}
 /* =====================================
    MOBILE RESPONSIVE
    نفس تصميم الكمبيوتر
@@ -499,22 +511,25 @@ td {
 /* =====================================
    MOBILE TOAST - SMALL & ELEGANT
 ===================================== */
+/* =====================================
+   MOBILE TOAST
+===================================== */
 
 @media (max-width: 639px) {
   .toast-lux {
-    --toastify-toast-width: 280px;
+    --toastify-toast-width: 330px;
   }
 
   .toast-lux .Toastify__toast {
-    width: calc(100% - 30px);
-    max-width: 280px;
-    min-height: 48px;
+    width: calc(100% - 24px);
+    max-width: 330px;
+    min-height: 58px;
 
     margin: 8px auto;
-    padding: 10px 12px;
+    padding: 13px 15px;
 
-    border-radius: 10px;
-    font-size: 13px;
+    border-radius: 14px;
+    font-size: 15px;
     line-height: 1.5;
 
     box-shadow: 0 8px 20px rgba(22, 33, 58, 0.2);
@@ -523,18 +538,18 @@ td {
   .toast-lux .Toastify__toast-body {
     padding: 2px 4px;
     margin: 0;
-    font-size: 13px;
-    gap: 8px;
+    font-size: 15px;
+    gap: 10px;
   }
 
   .toast-lux .Toastify__toast-icon {
-    width: 18px;
-    margin-inline-end: 5px;
+    width: 22px;
+    margin-inline-end: 8px;
   }
 
   .toast-lux .Toastify__close-button {
-    width: 18px;
-    font-size: 14px;
+    width: 20px;
+    font-size: 16px;
   }
 
   .toast-lux .Toastify__progress-bar {
@@ -542,14 +557,14 @@ td {
   }
 
   .toast-lux .Toastify__toast.toast-field {
-    min-height: 44px;
-    padding: 9px 11px;
-    border-radius: 9px;
-    font-size: 12px;
+    min-height: 54px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    font-size: 14px;
   }
 
   .toast-lux .toast-field .Toastify__toast-body {
-    font-size: 12px;
+    font-size: 14px;
   }
 }
 
@@ -818,4 +833,35 @@ header.no-print a:hover {
 
 #mobile-menu a:active {
   transform: scale(0.98);
+}
+.ios-in {
+  animation: ios-in 0.6s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+.ios-out {
+  animation: ios-out 0.35s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes ios-in {
+  from {
+    opacity: 0;
+    transform: translateY(-150%) scale(0.85);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes ios-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-150%) scale(0.9);
+  }
 }

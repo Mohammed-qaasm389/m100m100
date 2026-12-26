@@ -1,99 +1,129 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "react-toastify";
+import { UserRound, LockKeyhole } from "lucide-react";
 import { signIn } from "../services/authService";
-import { ErrorBox } from "../ui";
 
 // اسم المحل
 const SHOP_NAME = "شركة الجميل";
 
 const inputClass =
-  "h-15! w-full rounded-md! border! border-[#c9d8f5]! bg-[#e8f0fe]! px-4 text-right outline-none focus:border-[#7ba7ee]!";
+  "h-14 sm:h-15! w-full rounded-md! border! border-[#c9d8f5]! bg-[#e8f0fe]! pr-4 pl-12 text-right outline-none transition focus:border-[#7ba7ee]! focus:ring-2 focus:ring-[#7ba7ee]/20";
 
 export default function Login() {
-  const [form, setForm] = useState({ email: "", password: "" });
+  const [form, setForm] = useState({
+    email: "",
+    password: "",
+  });
+
   const [show, setShow] = useState(false);
 
   const login = useMutation({
     mutationFn: signIn,
-    onSuccess: () => toast.success("تم تسجيل الدخول"),
+
+    onSuccess: () => {
+      toast.success("تم تسجيل الدخول بنجاح", {
+        position: "top-center",
+        autoClose: 4000,
+        rtl: true,
+      });
+    },
   });
 
-  const change = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const change = (key) => (e) => {
+    setForm((prev) => ({
+      ...prev,
+      [key]: e.target.value,
+    }));
+  };
 
   return (
-    <main className="fixed inset-0 flex items-center justify-center overflow-hidden bg-[#f0f1f6] px-4">
-      {/* نموذج تسجيل الدخول */}
-      <div className="relative z-10 mx-auto w-full max-w-xl">
+    <main className="relative flex min-h-dvh w-full items-center justify-center overflow-x-hidden bg-[#f0f1f6] px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="relative z-10 my-auto w-full max-w-5xl">
         <form
-          className="space-y-6 rounded-xl bg-white p-5 shadow-lg sm:p-6 md:p-10"
+          dir="rtl"
+          className="w-full space-y-6 rounded-xl bg-white p-5 shadow-lg sm:space-y-7 sm:p-8 lg:p-10"
           onSubmit={(e) => {
             e.preventDefault();
             login.mutate(form);
           }}>
           {/* العنوان */}
           <div className="flex flex-col items-center gap-2">
-            <p className="bg-linear-to-l from-[#00eaff] to-[#5066e8] bg-clip-text text-3xl leading-relaxed font-bold text-transparent">
+            <p className="bg-linear-to-l from-[#00eaff] to-[#5066e8] bg-clip-text text-2xl font-bold leading-relaxed text-transparent sm:text-3xl">
               {SHOP_NAME}
             </p>
 
             <span className="h-1 w-16 rounded-full bg-linear-to-l from-[#00eaff] to-[#5066e8]" />
 
-            <h1 className="mt-2 text-2xl font-bold text-gray-600">
+            <h1 className="mt-2 text-xl font-bold text-gray-600 sm:text-2xl">
               تسجيل دخول
             </h1>
           </div>
 
           {/* البريد الإلكتروني */}
-          <input
-            type="email"
-            aria-label="البريد الإلكتروني"
-            placeholder="البريد الإلكتروني"
-            autoComplete="email"
-            required
-            className={inputClass}
-            value={form.email}
-            onChange={change("email")}
-          />
+          <div className="relative">
+            <UserRound
+              size={25}
+              strokeWidth={1.7}
+              className="absolute top-1/2 left-4 -translate-y-1/2 text-gray-400"
+            />
+
+            <input
+              type="email"
+              aria-label="البريد الإلكتروني"
+              placeholder="البريد الإلكتروني"
+              autoComplete="email"
+              required
+              className={inputClass}
+              value={form.email}
+              onChange={change("email")}
+            />
+          </div>
 
           {/* كلمة المرور */}
-          <input
-            type={show ? "text" : "password"}
-            aria-label="كلمة المرور"
-            placeholder="كلمة المرور"
-            autoComplete="current-password"
-            required
-            className={inputClass}
-            value={form.password}
-            onChange={change("password")}
-          />
+          <div className="relative">
+            <LockKeyhole
+              size={23}
+              strokeWidth={1.7}
+              className="absolute top-1/2 left-4 -translate-y-1/2 text-gray-400"
+            />
+
+            <input
+              type={show ? "text" : "password"}
+              aria-label="كلمة المرور"
+              placeholder="كلمة المرور"
+              autoComplete="current-password"
+              required
+              className={inputClass}
+              value={form.password}
+              onChange={change("password")}
+            />
+          </div>
 
           {/* إظهار كلمة المرور */}
-          <label className="flex items-center gap-2 text-sm text-gray-500">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-500">
             <input
               type="checkbox"
               checked={show}
-              onChange={() => setShow(!show)}
+              onChange={() => setShow((prev) => !prev)}
+              className="cursor-pointer accent-[#5066e8]"
             />
             إظهار كلمة المرور
           </label>
-
-          {/* رسائل الخطأ */}
-          <ErrorBox error={login.error} />
 
           {/* زر الدخول */}
           <button
             type="submit"
             disabled={login.isPending}
-            className="h-17 w-full cursor-pointer rounded-md bg-linear-to-l from-[#00eaff] to-[#5066e8] font-bold text-white shadow-lg transition duration-300 hover:opacity-90 disabled:opacity-50">
+            className="h-14 w-full cursor-pointer rounded-md bg-linear-to-l from-[#00eaff] to-[#5066e8] text-base font-bold text-white shadow-lg transition duration-300 hover:-translate-y-0.5 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 sm:h-17 sm:text-lg">
             {login.isPending ? "جاري الدخول…" : "تسجيل دخول"}
           </button>
         </form>
       </div>
 
-      {/* خلفية الأمواج للجوال والكمبيوتر */}
+      {/* خلفية الأمواج */}
       <svg
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-60 w-full"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-0 h-32 w-full sm:h-48 lg:h-60"
         viewBox="0 0 1440 240"
         preserveAspectRatio="none"
         aria-hidden="true">
@@ -112,7 +142,7 @@ export default function Login() {
         <path
           className="wave wave-3"
           fill="#7badf0"
-          d="M0 140C240 105 480 105 720 140S1200 175 1440 140S1920 105 2160 140S2640 175 2880 140V240H0Z"
+          d="M0 140C240 105 480 105 720 140S1200 175 1440 140S1920 105 2160 105S2640 175 2880 140V240H0Z"
         />
       </svg>
     </main>

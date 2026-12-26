@@ -103,8 +103,8 @@ export default function InvoiceView({ userId }) {
         ref={articleRef}
         className="bg-white p-6 text-sm text-black print:p-0">
         <ShopPrintHeader settings={s} />
-
-        <div className={`${box} mt-6 flex justify-between text-base font-bold`}>
+        <div
+          className={`${box} mt-12 flex justify-between text-base font-bold`}>
           <span>فاتورة مبيعات</span>
           <span>رقم الفاتورة: {i.invoice_number_text}</span>
         </div>
@@ -163,7 +163,12 @@ export default function InvoiceView({ userId }) {
         </table>
 
         <p className="mt-3">كتابة : {inWords(i.total_fils)}</p>
-
+        {i.notes && (
+          <div className={`${box} mt-4 break-inside-avoid`}>
+            <p className="font-bold">ملاحظات :</p>
+            <p className="whitespace-pre-wrap break-words">{i.notes}</p>
+          </div>
+        )}
         <div className={`${box} mt-6 w-1/2 font-bold`}>
           مجموع الكميات : {(totalQuantity / 1000).toFixed(3)}
         </div>

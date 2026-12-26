@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 
 import { getProfitReport } from "../services/reportService";
-import { exportProfitReportExcel } from "../lib/exportExcel";
+import { exportProfitReportExcel } from "../lib/exportProfitExcel";
 import { getSettings } from "../services/settingsService";
 import { queryKeys } from "../lib/queryKeys";
 import {
@@ -12,10 +13,134 @@ import {
   formatInvoiceNumber,
   monthBounds,
 } from "../lib/money";
+import { printReport } from "../lib/printReport";
 import ShopPrintHeader from "../components/ShopPrintHeader";
+import DataTable from "../components/DataTable";
 import { ErrorBox, Field, Loading } from "../ui";
 
 const num = (value) => Number(value).toLocaleString("en-US");
+
+// فلس -> دينار بثلاث خانات، بدون رمز العملة
+const kd = (fils) =>
+  (Number(fils) / 1000).toLocaleString("en-US", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  });
+
+const undefinedCost = (
+  <span className="font-bold text-amber-700">غير محددة</span>
+);
+
+const signed = (value, text) => <span dir="ltr">{text}</span>;
+
+// التكلفة صفر = ربح 100%
+const margin = (i) => {
+  if (!i.defined) return null;
+  if (Number(i.costFils) === 0) return Number(i.salesFils) > 0 ? 100 : null;
+  return i.marginPercent;
+};
+
+const sum = (rows, pick) =>
+  rows.reduce((acc, r) => acc + Number(pick(r) || 0), 0);
+const totalCost = (rows) => sum(rows, (i) => (i.defined ? i.costFils : 0));
+const totalProfit = (rows) => sum(rows, (i) => (i.defined ? i.profitFils : 0));
+const totalMargin = (rows) => {
+  const cost = totalCost(rows);
+  const profit = totalProfit(rows);
+  if (cost === 0) return profit > 0 ? 100 : null;
+  return (profit / cost) * 100;
+};
+const percent = (value) =>
+  value === null ? "—" : signed(value, `${Number(value.toFixed(3))}%`);
+const loss = (i) => i.defined && Number(i.profitFils) < 0;
+
+const invoiceColumns = [
+  {
+    key: "details",
+    label: "تفاصيل",
+    noPrint: true,
+    render: (i) => (
+      // عدّل المسار حسب صفحة الفاتورة في مشروعك
+      <Link
+        to={`/invoice/${i.id}`}
+        aria-label={`تفاصيل الفاتورة ${i.invoice_number_text}`}
+        className="inline-flex min-h-9 min-w-9 items-center justify-center rounded bg-amber-100 hover:bg-blue-100 text-lg">
+        📝
+      </Link>
+    ),
+  },
+  {
+    key: "number",
+    label: "الرقم",
+    total: (rows) => num(rows.length),
+    sort: (i) => Number(i.invoice_number),
+    render: (i) => formatInvoiceNumber(i.invoice_number),
+  },
+  {
+    key: "date",
+    label: "التاريخ",
+    sort: (i) => i.invoice_date,
+    render: (i) => formatDate(i.invoice_date),
+  },
+  { key: "type", label: "نوع السند", render: () => "فاتورة مبيعات" },
+  { key: "customer", label: "العميل", sort: (i) => i.customer_name },
+  {
+    key: "cost",
+    label: "سعر التكلفة",
+    total: (rows) => kd(totalCost(rows)),
+    sort: (i) => (i.defined ? i.costFils : null),
+    render: (i) => (i.defined ? kd(i.costFils) : undefinedCost),
+  },
+  {
+    key: "sales",
+    label: "السعر",
+    total: (rows) => kd(sum(rows, (i) => i.salesFils)),
+    sort: (i) => i.salesFils,
+    render: (i) => kd(i.salesFils),
+  },
+  {
+    key: "profit",
+    label: "الربح",
+    bad: loss,
+    total: (rows) => signed(totalProfit(rows), kd(totalProfit(rows))),
+    sort: (i) => (i.defined ? i.profitFils : null),
+    render: (i) =>
+      i.defined ? signed(i.profitFils, kd(i.profitFils)) : undefinedCost,
+  },
+  {
+    key: "margin",
+    label: "نسبة الربح",
+    bad: loss,
+    total: (rows) => percent(totalMargin(rows)),
+    sort: margin,
+    render: (i) => percent(margin(i)),
+  },
+];
+
+const expenseColumns = [
+  {
+    key: "number",
+    label: "الرقم",
+    total: (rows) => num(rows.length),
+    sort: (e) => Number(e.expense_number),
+    render: (e) => formatInvoiceNumber(e.expense_number),
+  },
+  {
+    key: "date",
+    label: "التاريخ",
+    sort: (e) => e.expense_date,
+    render: (e) => formatDate(e.expense_date),
+  },
+  { key: "category", label: "التصنيف", sort: (e) => e.category },
+  { key: "description", label: "البيان", sort: (e) => e.description },
+  {
+    key: "amount",
+    label: "المبلغ",
+    total: (rows) => kd(sum(rows, (e) => e.amountFils)),
+    sort: (e) => e.amountFils,
+    render: (e) => kd(e.amountFils),
+  },
+];
 
 export default function ProfitReport({ userId }) {
   const [range, setRange] = useState(() => monthBounds());
@@ -48,7 +173,14 @@ export default function ProfitReport({ userId }) {
 
   const data = report.data;
   const t = data?.totals;
-  const headers = "bg-[#466bb0] text-white";
+
+  const handlePrint = () =>
+    printReport({
+      range,
+      data: report.data,
+      shop: shop.data,
+      logo: document.querySelector("#report-print img")?.src,
+    });
 
   return (
     <div className="space-y-5">
@@ -69,8 +201,15 @@ export default function ProfitReport({ userId }) {
             type="button"
             className="btn"
             disabled={!report.isSuccess}
-            onClick={() => window.print()}>
-            طباعة / حفظ PDF
+            onClick={handlePrint}>
+            طباعة
+          </button>
+          <button
+            type="button"
+            className="btn-2"
+            disabled={!report.isSuccess}
+            onClick={handlePrint}>
+            حفظ PDF
           </button>
         </div>
       </div>
@@ -89,7 +228,7 @@ export default function ProfitReport({ userId }) {
           onChange={setDate("to")}
         />
         <div className="flex items-end">
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-black">
             الفترة: {formatDate(range.from)} — {formatDate(range.to)}
           </p>
         </div>
@@ -114,7 +253,8 @@ export default function ProfitReport({ userId }) {
           <div className="hidden bg-white p-6 text-black print:block print:p-0">
             <ShopPrintHeader settings={shop.data} />
             <h2 className="mt-5 text-center text-xl font-bold">
-              تقرير الأرباح من {formatDate(range.from)} إلى {formatDate(range.to)}
+              تقرير الأرباح من {formatDate(range.from)} إلى{" "}
+              {formatDate(range.to)}
             </h2>
           </div>
 
@@ -124,8 +264,8 @@ export default function ProfitReport({ userId }) {
               className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-900">
               تنبيه: {t.undefinedCount}{" "}
               {t.undefinedCount === 1 ? "فاتورة فيها" : "فواتير فيها"} صنف بلا
-              تكلفة بمبلغ {formatFils(t.undefinedSalesFils)} تظهر «غير محددة» ولم
-              تدخل في مجموع التكلفة والربح.
+              تكلفة بمبلغ {formatFils(t.undefinedSalesFils)} تظهر «غير محددة»
+              ولم تدخل في مجموع التكلفة والربح.
             </div>
           )}
 
@@ -143,101 +283,40 @@ export default function ProfitReport({ userId }) {
               />
             </div>
             {t.undefinedCount > 0 && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-black">
                 المبيعات شاملة الفواتير غير محددة التكلفة، بينما التكلفة والربح
-                محسوبان على {data.invoices.length - t.undefinedCount} فاتورة محددة
-                التكلفة بمبيعات {formatFils(t.definedSalesFils)}.
+                محسوبان على {data.invoices.length - t.undefinedCount} فاتورة
+                محددة التكلفة بمبيعات {formatFils(t.definedSalesFils)}.
               </p>
             )}
           </section>
 
           <section className="card space-y-3">
-            <h2 className="text-xl font-bold">الفواتير ({num(data.invoices.length)})</h2>
+            <h2 className="text-xl font-bold">
+              الفواتير ({num(data.invoices.length)})
+            </h2>
+            <p className="text-sm text-black">
+              المبالغ بالدينار الكويتي، والبيع بلا ضريبة.
+            </p>
             {data.invoices.length === 0 ? (
               <p className="rounded-xl border border-slate-200 p-6 text-center">
                 لا توجد فواتير في هذه الفترة.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] text-sm">
-                  <thead className={headers}>
-                    <tr>
-                      <th>#</th>
-                      <th>التاريخ</th>
-                      <th>العميل</th>
-                      <th>البيع بلا ضريبة</th>
-                      <th>التكلفة</th>
-                      <th>الربح</th>
-                      <th>نسبة الربح من التكلفة</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.invoices.map((inv) => (
-                      <tr key={inv.id} className="break-inside-avoid">
-                        <td className="font-bold text-[#466bb0]">
-                          {formatInvoiceNumber(inv.invoice_number)}
-                        </td>
-                        <td>{formatDate(inv.invoice_date)}</td>
-                        <td className="text-right font-bold">{inv.customer_name}</td>
-                        <td>{formatFils(inv.salesFils)}</td>
-                        {inv.defined ? (
-                          <>
-                            <td>{formatFils(inv.costFils)}</td>
-                            <td className={inv.profitFils < 0 ? "font-bold text-red-600" : "font-bold"}>
-                              {formatFils(inv.profitFils)}
-                            </td>
-                            <td>
-                              {inv.marginPercent === null
-                                ? "—"
-                                : `${inv.marginPercent.toFixed(1)}%`}
-                            </td>
-                          </>
-                        ) : (
-                          <td colSpan={3} className="text-center font-bold text-amber-700">
-                            غير محددة
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable columns={invoiceColumns} rows={data.invoices} />
             )}
           </section>
 
           <section className="card space-y-3">
-            <h2 className="text-xl font-bold">المصروفات ({num(data.expenses.length)})</h2>
+            <h2 className="text-xl font-bold">
+              المصروفات ({num(data.expenses.length)})
+            </h2>
             {data.expenses.length === 0 ? (
               <p className="rounded-xl border border-slate-200 p-6 text-center">
                 لا توجد مصروفات في هذه الفترة.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[600px] text-sm">
-                  <thead className={headers}>
-                    <tr>
-                      <th>#</th>
-                      <th>التاريخ</th>
-                      <th>التصنيف</th>
-                      <th>البيان</th>
-                      <th>المبلغ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.expenses.map((e) => (
-                      <tr key={e.id} className="break-inside-avoid">
-                        <td className="font-bold text-[#466bb0]">
-                          {formatInvoiceNumber(e.expense_number)}
-                        </td>
-                        <td>{formatDate(e.expense_date)}</td>
-                        <td>{e.category}</td>
-                        <td className="text-right">{e.description}</td>
-                        <td>{formatFils(e.amountFils)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable columns={expenseColumns} rows={data.expenses} />
             )}
           </section>
         </div>
@@ -249,7 +328,7 @@ export default function ProfitReport({ userId }) {
 function Summary({ label, value, danger = false }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3">
-      <p className="text-sm text-slate-500">{label}</p>
+      <p className="text-sm text-black">{label}</p>
       <p className={`mt-1 text-lg font-bold ${danger ? "text-red-600" : ""}`}>
         {value}
       </p>

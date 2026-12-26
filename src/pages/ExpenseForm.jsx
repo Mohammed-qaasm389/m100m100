@@ -3,15 +3,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 
-import { CATEGORIES, getExpense, saveExpense } from "../services/expenseService";
+import {
+  CATEGORIES,
+  getExpense,
+  saveExpense,
+} from "../services/expenseService";
 import { queryKeys } from "../lib/queryKeys";
 import { milliToInput, parseDecimalMilli, todayInputValue } from "../lib/money";
 import { ErrorBox, Field, Loading } from "../ui";
+
+const NEW_CATEGORY = "__new__";
 
 const toEnglishDigits = (value) =>
   String(value ?? "")
     .replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
     .replace(/٫/g, ".");
+
 const onlyDecimal = (v) => {
   const clean = toEnglishDigits(v)
     .replace(/[^\d.]/g, "")
@@ -33,13 +40,7 @@ export default function ExpenseForm({ userId }) {
     return <ErrorBox error={existing.error} retry={existing.refetch} />;
   if (id && existing.isPending) return <Loading />;
   if (id && !existing.data) return <ErrorBox error="سند المصروف غير موجود" />;
-  return (
-    <Editor
-      key={id ?? "new"}
-      userId={userId}
-      old={existing.data}
-    />
-  );
+  return <Editor key={id ?? "new"} userId={userId} old={existing.data} />;
 }
 
 function Editor({ userId, old }) {
@@ -52,11 +53,18 @@ function Editor({ userId, old }) {
     amount: old ? milliToInput(old.amount_fils) : "",
   }));
 
+  // صح إذا كان التصنيف مكتوباً يدوياً وليس من القائمة
+  const [isCustom, setIsCustom] = useState(
+    () => !!old && !CATEGORIES.includes(old.category),
+  );
+
   const amountFils = parseDecimalMilli(f.amount);
   const save = useMutation({
     mutationFn: saveExpense,
     onSuccess: (data, sent) => {
-      toast.success(sent.expenseId ? "تم تعديل سند الصرف" : "تم إضافة سند الصرف");
+      toast.success(
+        sent.expenseId ? "تم تعديل سند الصرف" : "تم إضافة سند الصرف",
+      );
       client.invalidateQueries({ queryKey: ["expenses", userId] });
       client.invalidateQueries({ queryKey: ["profit-report", userId] });
       client.invalidateQueries({
@@ -68,21 +76,30 @@ function Editor({ userId, old }) {
 
   const set = (k) => (e) => setF((now) => ({ ...now, [k]: e.target.value }));
 
+  function changeCategory(e) {
+    const custom = e.target.value === NEW_CATEGORY;
+    setIsCustom(custom);
+    setF((now) => ({ ...now, category: custom ? "" : e.target.value }));
+  }
+
   function submit(e) {
     e.preventDefault();
+    const category = f.category.trim();
     const errors = [];
     if (!f.date) errors.push("التاريخ مطلوب");
-    if (!CATEGORIES.includes(f.category)) errors.push("اختر التصنيف");
+    if (!category) errors.push("اكتب أو اختر التصنيف");
+    if (category.length > 100) errors.push("اسم التصنيف طويل جداً");
     if (!f.description.trim()) errors.push("البيان مطلوب");
     if (f.description.trim().length > 500) errors.push("البيان طويل جداً");
     if (amountFils === null || amountFils <= 0 || amountFils > 1000000000000)
       errors.push("المبلغ يجب أن يكون أكبر من صفر بـ 3 خانات عشرية");
-    if (errors.length) return toast.warning(errors[0], { className: "toast-field" });
+    if (errors.length)
+      return toast.warning(errors[0], { className: "toast-field" });
     save.mutate({
       userId,
       expenseId: old?.id ?? null,
       expenseDate: f.date,
-      category: f.category,
+      category,
       description: f.description.trim(),
       amountFils,
     });
@@ -101,17 +118,39 @@ function Editor({ userId, old }) {
 
       <div className="card space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="التاريخ" type="date" value={f.date} onChange={set("date")} required />
-          <label className="block">
-            <span className="mb-1 block text-sm text-slate-400">التصنيف</span>
-            <select className="input" value={f.category} onChange={set("category")}>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field
+            label="التاريخ"
+            type="date"
+            value={f.date}
+            onChange={set("date")}
+            required
+          />
+          <div className="space-y-3">
+            <label className="block">
+              <span className="mb-1 block text-sm text-slate-400">التصنيف</span>
+              <select
+                className="input"
+                value={isCustom ? NEW_CATEGORY : f.category}
+                onChange={changeCategory}>
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value={NEW_CATEGORY}>+ تصنيف جديد</option>
+              </select>
+            </label>
+
+            {isCustom && (
+              <Field
+                label="اسم التصنيف الجديد"
+                value={f.category}
+                onChange={set("category")}
+                maxLength={100}
+                required
+              />
+            )}
+          </div>
         </div>
         <Field
           label="البيان"
@@ -125,7 +164,9 @@ function Editor({ userId, old }) {
           label="المبلغ (د.ك)"
           inputMode="decimal"
           value={f.amount}
-          onChange={(e) => setF((now) => ({ ...now, amount: onlyDecimal(e.target.value) }))}
+          onChange={(e) =>
+            setF((now) => ({ ...now, amount: onlyDecimal(e.target.value) }))
+          }
           placeholder="0.000"
           required
         />
