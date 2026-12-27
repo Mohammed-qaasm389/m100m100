@@ -7,8 +7,22 @@ import { signIn } from "../services/authService";
 // اسم المحل
 const SHOP_NAME = "شركة الجميل";
 
-const inputClass =
-  "h-14 sm:h-15! w-full rounded-md! border! border-[#c9d8f5]! bg-[#e8f0fe]! pr-4 pl-12 text-right outline-none transition focus:border-[#7ba7ee]! focus:ring-2 focus:ring-[#7ba7ee]/20";
+const inputClass = (hasError) =>
+  `h-14 sm:h-15! w-full rounded-md! border! pr-4 pl-12 text-right outline-none transition focus:ring-2 ${
+    hasError
+      ? "border-[#f43f6e]! bg-[#fdf2f5]! focus:ring-[#f43f6e]/20"
+      : "border-[#c9d8f5]! bg-[#e8f0fe]! focus:border-[#7ba7ee]! focus:ring-[#7ba7ee]/20"
+  }`;
+
+// رسائل الخطأ
+const validate = ({ email, password }) => ({
+  email: !email.trim()
+    ? "البريد الإلكتروني مطلوب"
+    : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+      ? "البريد الإلكتروني غير صحيح"
+      : "",
+  password: !password ? "كلمة المرور مطلوبة" : "",
+});
 
 export default function Login() {
   const [form, setForm] = useState({
@@ -16,7 +30,17 @@ export default function Login() {
     password: "",
   });
 
+  // الحقول اللي المستخدم دخلها وطلع منها
+  const [touched, setTouched] = useState({
+    email: false,
+    password: false,
+  });
+
   const [show, setShow] = useState(false);
+
+  const errors = validate(form);
+  const emailError = touched.email ? errors.email : "";
+  const passwordError = touched.password ? errors.password : "";
 
   const login = useMutation({
     mutationFn: signIn,
@@ -37,67 +61,107 @@ export default function Login() {
     }));
   };
 
+  const blur = (key) => () => {
+    setTouched((prev) => ({ ...prev, [key]: true }));
+  };
+
+  const submit = (e) => {
+    e.preventDefault();
+    setTouched({ email: true, password: true });
+
+    if (errors.email || errors.password) return;
+
+    login.mutate(form);
+  };
+
   return (
     <main className="relative flex min-h-dvh w-full items-center justify-center overflow-x-hidden bg-[#f0f1f6] px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
       <div className="relative z-10 my-auto w-full max-w-5xl">
         <form
           dir="rtl"
+          noValidate
           className="w-full space-y-6 rounded-xl bg-white p-5 shadow-lg sm:space-y-7 sm:p-8 lg:p-10"
-          onSubmit={(e) => {
-            e.preventDefault();
-            login.mutate(form);
-          }}>
+          onSubmit={submit}>
           {/* العنوان */}
-          <div className="flex flex-col items-center gap-2">
-            <p className="bg-linear-to-l from-[#00eaff] to-[#5066e8] bg-clip-text text-2xl font-bold leading-relaxed text-transparent sm:text-3xl">
-              {SHOP_NAME}
-            </p>
+          <div className="flex flex-col items-center gap-3">
+            <div dir="ltr" className="flex items-center justify-center gap-2">
+              <img
+                src="/logo-icon-blue.png"
+                alt=""
+                className="h-8 w-auto object-contain sm:h-10"
+              />
+              <p
+                dir="rtl"
+                className="text-2xl font-bold text-black sm:text-3xl">
+                {SHOP_NAME}
+              </p>
+            </div>
 
-            <span className="h-1 w-16 rounded-full bg-linear-to-l from-[#00eaff] to-[#5066e8]" />
-
-            <h1 className="mt-2 text-xl font-bold text-gray-600 sm:text-2xl">
+            <h1 className="text-xl font-bold text-gray-600 sm:text-2xl">
               تسجيل دخول
             </h1>
           </div>
 
           {/* البريد الإلكتروني */}
-          <div className="relative">
-            <UserRound
-              size={25}
-              strokeWidth={1.7}
-              className="absolute top-1/2 left-4 -translate-y-1/2 text-gray-400"
-            />
+          <div>
+            <div className="relative">
+              <UserRound
+                size={25}
+                strokeWidth={1.7}
+                className="absolute top-1/2 left-4 -translate-y-1/2 text-gray-400"
+              />
 
-            <input
-              type="email"
-              aria-label="البريد الإلكتروني"
-              placeholder="البريد الإلكتروني"
-              autoComplete="email"
-              required
-              className={inputClass}
-              value={form.email}
-              onChange={change("email")}
-            />
+              <input
+                type="email"
+                aria-label="البريد الإلكتروني"
+                aria-invalid={!!emailError}
+                aria-describedby={emailError ? "email-error" : undefined}
+                placeholder="البريد الإلكتروني"
+                autoComplete="email"
+                required
+                className={inputClass(emailError)}
+                value={form.email}
+                onChange={change("email")}
+                onBlur={blur("email")}
+              />
+            </div>
+
+            {emailError && (
+              <p id="email-error" className="mt-2 text-sm text-[#c81e4a]">
+                {emailError}
+              </p>
+            )}
           </div>
 
           {/* كلمة المرور */}
-          <div className="relative">
-            <LockKeyhole
-              size={23}
-              strokeWidth={1.7}
-              className="absolute top-1/2 left-4 -translate-y-1/2 text-gray-400"
-            />
+          <div>
+            <div className="relative">
+              <LockKeyhole
+                size={23}
+                strokeWidth={1.7}
+                className="absolute top-1/2 left-4 -translate-y-1/2 text-gray-400"
+              />
 
-            <input
-              type={show ? "text" : "password"}
-              aria-label="كلمة المرور"
-              placeholder="كلمة المرور"
-              autoComplete="current-password"
-              required
-              className={inputClass}
-              value={form.password}
-              onChange={change("password")}
-            />
+              <input
+                type={show ? "text" : "password"}
+                aria-label="كلمة المرور"
+                aria-invalid={!!passwordError}
+                aria-describedby={passwordError ? "password-error" : undefined}
+                placeholder="كلمة المرور"
+                autoComplete="current-password"
+                required
+                className={inputClass(passwordError)}
+                value={form.password}
+                onChange={change("password")}
+                onBlur={blur("password")}
+              />
+            </div>
+
+            {passwordError && (
+              <p id="password-error" className="mt-2 text-sm text-[#c81e4a]">
+                {passwordError}
+              </p>
+            )}
           </div>
 
           {/* إظهار كلمة المرور */}

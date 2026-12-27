@@ -17,6 +17,7 @@ import { printReport } from "../lib/printReport";
 import ShopPrintHeader from "../components/ShopPrintHeader";
 import DataTable from "../components/DataTable";
 import { ErrorBox, Field, Loading } from "../ui";
+import usePageTitle from "../usePageTitle";
 
 const num = (value) => Number(value).toLocaleString("en-US");
 
@@ -143,6 +144,7 @@ const expenseColumns = [
 ];
 
 export default function ProfitReport({ userId }) {
+  usePageTitle("تقرير الأرباح");
   const [range, setRange] = useState(() => monthBounds());
   const valid = Boolean(range.from && range.to && range.from <= range.to);
   const invalidRange = range.from && range.to && range.from > range.to;

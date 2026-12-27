@@ -19,12 +19,14 @@ import {
 import { queryKeys } from "../lib/queryKeys";
 import { formatDate, formatFils, formatInvoiceNumber } from "../lib/money";
 import { ErrorBox, Loading } from "../ui";
+import usePageTitle from "../usePageTitle";
 
 const control = "input h-11 w-full! min-w-0! max-w-full text-sm";
 const cardAction =
   "flex h-11 items-center justify-center rounded-xl text-sm font-bold";
 
 export default function Expenses({ userId }) {
+  usePageTitle("المصروفات");
   const client = useQueryClient();
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");

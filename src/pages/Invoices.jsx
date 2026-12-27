@@ -8,7 +8,6 @@ import {
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 
-import { exportInvoicesExcel } from "../lib/exportListsExcel";
 import {
   deleteInvoice,
   listInvoices,
@@ -17,6 +16,7 @@ import {
 import { queryKeys } from "../lib/queryKeys";
 import { formatDate, formatFils } from "../lib/money";
 import { ErrorBox, Loading } from "../ui";
+import usePageTitle from "../usePageTitle";
 
 const control = "input h-11 w-full! min-w-0! max-w-full text-sm";
 const rowAction = "rounded-lg px-3 py-1.5 font-bold";
@@ -25,6 +25,7 @@ const cardAction =
   "flex h-11 items-center justify-center rounded-xl text-sm font-bold";
 
 export default function Invoices({ userId }) {
+  usePageTitle("الفواتير");
   const client = useQueryClient();
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
@@ -59,7 +60,11 @@ export default function Invoices({ userId }) {
   });
 
   const exportExcel = useMutation({
-    mutationFn: () => exportInvoicesExcel({ search }),
+    // كود Excel بيتحمّل بس وقت الكبس على زر التصدير
+    mutationFn: async () => {
+      const { exportInvoicesExcel } = await import("../lib/exportListsExcel");
+      return exportInvoicesExcel({ search });
+    },
     onSuccess: () => toast.success("تم تصدير ملف Excel"),
     onError: (err) => toast.error(err.message || "تعذر تصدير ملف Excel"),
   });

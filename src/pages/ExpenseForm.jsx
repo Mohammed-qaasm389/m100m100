@@ -11,6 +11,7 @@ import {
 import { queryKeys } from "../lib/queryKeys";
 import { milliToInput, parseDecimalMilli, todayInputValue } from "../lib/money";
 import { ErrorBox, Field, Loading } from "../ui";
+import usePageTitle from "../usePageTitle";
 
 const NEW_CATEGORY = "__new__";
 
@@ -29,6 +30,7 @@ const onlyDecimal = (v) => {
 
 export default function ExpenseForm({ userId }) {
   const { id } = useParams();
+  usePageTitle(id ? "تعديل سند صرف" : "سند صرف");
   const existing = useQuery({
     queryKey: queryKeys.expense(userId, id),
     queryFn: () => getExpense(id),

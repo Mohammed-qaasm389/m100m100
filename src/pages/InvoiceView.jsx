@@ -102,7 +102,7 @@ export default function InvoiceView({ userId }) {
       <article
         ref={articleRef}
         className="bg-white p-6 text-sm text-black print:p-0">
-        <ShopPrintHeader settings={s} />
+        <ShopPrintHeader settings={s} image="/jam.jpg" />
         <div
           className={`${box} mt-12 flex justify-between text-base font-bold`}>
           <span>فاتورة مبيعات</span>
@@ -121,10 +121,10 @@ export default function InvoiceView({ userId }) {
         </div>
 
         <table className="w-full border-collapse text-center [&_td]:border [&_td]:border-black [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-black [&_th]:p-2">
-          <thead className="bg-gray-100 [print-color-adjust:exact]">
+          <thead className="[print-color-adjust:exact] [-webkit-print-color-adjust:exact] [&_th]:!bg-[#15803d] [&_th]:!text-white">
             <tr>
               <th>#</th>
-              <th className="w-1/2">الاسم</th>
+              <th className="w-1/2">التفاصيل</th>
               <th>الكمية</th>
               <th>السعر</th>
               <th>المجموع</th>
@@ -157,7 +157,9 @@ export default function InvoiceView({ userId }) {
             )}
             <tr>
               <td>المجموع الكلي</td>
-              <td>{amount(i.total_fils)}</td>
+              <td>
+                <bdi dir="">{amount(i.total_fils)} د.ك</bdi>
+              </td>
             </tr>
           </tbody>
         </table>

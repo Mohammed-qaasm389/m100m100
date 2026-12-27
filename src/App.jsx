@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import Clock from "./components/Clock";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -20,6 +21,7 @@ import {
   BarChart3,
   Settings as SettingsIcon,
   LogOut,
+  Loader2,
 } from "lucide-react";
 
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -32,13 +34,15 @@ import { getSession, signOut } from "./services/authService";
 import { ErrorBox, Loading } from "./ui";
 import Login from "./pages/Login";
 import Invoices from "./pages/Invoices";
-import InvoiceForm from "./pages/InvoiceForm";
-import InvoiceView from "./pages/InvoiceView";
-import Expenses from "./pages/Expenses";
-import ExpenseForm from "./pages/ExpenseForm";
-import ExpensePrint from "./pages/ExpensePrint";
-import ProfitReport from "./pages/ProfitReport";
-import Settings from "./pages/Settings";
+
+// هاي الصفحات بتتحمّل بس وقت ما تنفتح
+const InvoiceForm = lazy(() => import("./pages/InvoiceForm"));
+const InvoiceView = lazy(() => import("./pages/InvoiceView"));
+const Expenses = lazy(() => import("./pages/Expenses"));
+const ExpenseForm = lazy(() => import("./pages/ExpenseForm"));
+const ExpensePrint = lazy(() => import("./pages/ExpensePrint"));
+const ProfitReport = lazy(() => import("./pages/ProfitReport"));
+const Settings = lazy(() => import("./pages/Settings"));
 
 // حركة التنبيهات
 const iosTransition = cssTransition({
@@ -83,6 +87,23 @@ const getArabicError = (error) => {
 
   return "حدث خطأ، يرجى المحاولة مرة أخرى";
 };
+
+// شاشة التحميل عند تشغيل المشروع
+function FullScreenLoading() {
+  return (
+    <div
+      role="status"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-[#f0f1f6]">
+      <img
+        src="/logo-icon-blue.png"
+        alt="شركة الجميل"
+        className="w-[280px] max-w-[80%] sm:w-[380px]"
+      />
+      <Loader2 className="h-20 w-20 animate-spin text-[#466bb0]" />
+      <p className="text-2xl font-bold text-[#466bb0]">جارٍ التحميل…</p>
+    </div>
+  );
+}
 
 export default function App() {
   // الأصوات
@@ -156,11 +177,9 @@ function Content() {
     staleTime: Infinity,
   });
 
+  // الخطأ بيطلع من مراقب React Query تحت
   const logout = useMutation({
     mutationFn: signOut,
-    onError: (error) => {
-      toast.error(getArabicError(error));
-    },
   });
 
   // مراقبة جلسة Supabase
@@ -236,13 +255,24 @@ function Content() {
     return <ErrorBox error={supabaseConfigError} />;
   }
 
-  if (session.isPending) return <Loading />;
+  if (session.isPending) return <div className="min-h-screen bg-[#f0f1f6]" />;
 
   if (session.error) {
     return <ErrorBox error={session.error} retry={session.refetch} />;
   }
 
-  if (!session.data) return <Login />;
+  // غير المسجل: أي رابط يتحول إلى /login
+  if (!session.data) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route
+          path="*"
+          element={<Navigate to="/login" replace state={{ from: location }} />}
+        />
+      </Routes>
+    );
+  }
 
   const userId = session.data.user.id;
 
@@ -331,12 +361,13 @@ function Content() {
 
       <header
         className={`
-          no-print relative mb-7 rounded-2xl
+          no-print relative mb-3 rounded-2xl
           border border-[#c9d8f5] bg-white
           p-3 shadow-sm
+          xl:flex xl:items-center xl:justify-between xl:gap-6 xl:px-6
           ${menuOpen ? "z-[120]" : "z-40"}
         `}>
-        <div className="flex min-h-[76px] items-center justify-between gap-4 sm:justify-center">
+        <div className="flex min-h-[76px] items-center justify-between gap-4 sm:justify-center xl:shrink-0">
           {/* LOGO */}
 
           <NavLink
@@ -344,15 +375,15 @@ function Content() {
             onClick={() => setMenuOpen(false)}
             className="flex shrink-0 items-center">
             <img
-              src="/mmmm.png"
+              src="/logo-icon-blue.png"
               alt="شركة الجميل"
               className="
-                h-20 w-auto max-w-[240px]
-                object-contain
-                transition-transform duration-300
-                hover:scale-105
-                sm:h-24 sm:max-w-[360px]
-              "
+    h-auto w-[160px] max-w-full
+    object-contain
+    transition-transform duration-300
+    hover:scale-105
+    sm:w-[420px] xl:w-[280px]
+  "
             />
           </NavLink>
 
@@ -395,7 +426,7 @@ function Content() {
 
         {/* DESKTOP LINKS */}
 
-        <div className="mt-4 hidden flex-wrap items-center justify-center gap-3 border-t border-[#e3e9f7] pt-4 sm:flex">
+        <div className="mt-4 hidden flex-wrap items-center justify-center gap-3 border-t border-[#e3e9f7] pt-4 sm:flex xl:mt-0 xl:flex-1 xl:justify-end xl:border-t-0 xl:pt-0">
           {links.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className={link}>
               <Icon size={18} />
@@ -412,6 +443,9 @@ function Content() {
           </button>
         </div>
       </header>
+
+      {/* الساعة والتاريخ */}
+      <Clock />
 
       {/* MOBILE FULLSCREEN MENU */}
 
@@ -438,14 +472,22 @@ function Content() {
                 bg-white px-6
               ">
               <img
-                src="/mmmm.png"
+                src="/logo-icon-blue.png"
                 alt="شركة الجميل"
-                className="h-16 w-auto max-w-[220px] object-contain"
+                className="h-auto w-[90px] shrink-0 object-contain"
               />
-
-              <Link to="/" className="text-sm font-bold text-[#466bb0]">
-                القائمة الرئيسية
-              </Link>
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                aria-label="إغلاق القائمة"
+                className="
+                  flex h-11 w-11 shrink-0 items-center justify-center
+                  rounded-xl border border-[#c9d8f5] bg-white
+                  text-[#466bb0] transition-all duration-300
+                  hover:bg-[#e3eafa] active:scale-90
+                ">
+                <X size={24} strokeWidth={2.5} />
+              </button>
             </div>
 
             {/* MENU ITEMS */}
@@ -522,44 +564,55 @@ function Content() {
 
       {/* ROUTES */}
 
-      <Routes>
-        <Route path="/" element={<Invoices userId={userId} />} />
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="/" element={<Invoices userId={userId} />} />
 
-        <Route
-          path="/new"
-          element={<InvoiceForm key="new" userId={userId} />}
-        />
+          <Route
+            path="/new"
+            element={<InvoiceForm key="new" userId={userId} />}
+          />
 
-        <Route
-          path="/edit/:id"
-          element={<InvoiceForm key="edit" userId={userId} />}
-        />
+          <Route
+            path="/edit/:id"
+            element={<InvoiceForm key="edit" userId={userId} />}
+          />
 
-        <Route path="/invoice/:id" element={<InvoiceView userId={userId} />} />
+          <Route
+            path="/invoice/:id"
+            element={<InvoiceView userId={userId} />}
+          />
 
-        <Route path="/expenses" element={<Expenses userId={userId} />} />
+          <Route path="/expenses" element={<Expenses userId={userId} />} />
 
-        <Route
-          path="/expenses/new"
-          element={<ExpenseForm key="new" userId={userId} />}
-        />
+          <Route
+            path="/expenses/new"
+            element={<ExpenseForm key="new" userId={userId} />}
+          />
 
-        <Route
-          path="/expenses/edit/:id"
-          element={<ExpenseForm key="edit" userId={userId} />}
-        />
+          <Route
+            path="/expenses/edit/:id"
+            element={<ExpenseForm key="edit" userId={userId} />}
+          />
 
-        <Route
-          path="/expenses/print/:id"
-          element={<ExpensePrint userId={userId} />}
-        />
+          <Route
+            path="/expenses/print/:id"
+            element={<ExpensePrint userId={userId} />}
+          />
 
-        <Route path="/report" element={<ProfitReport userId={userId} />} />
+          <Route path="/report" element={<ProfitReport userId={userId} />} />
 
-        <Route path="/settings" element={<Settings userId={userId} />} />
+          <Route path="/settings" element={<Settings userId={userId} />} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          {/* المسجل لو فتح /login يرجع للصفحة اللي كان طالبها */}
+          <Route
+            path="/login"
+            element={<Navigate to={location.state?.from ?? "/"} replace />}
+          />
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </div>
   );
 }

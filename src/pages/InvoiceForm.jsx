@@ -23,6 +23,7 @@ import {
 } from "../lib/money";
 import { ErrorBox, Field, Loading } from "../ui";
 import { CircleFadingPlus } from "lucide-react";
+import usePageTitle from "../usePageTitle";
 
 const emptyItem = () => ({
   key: crypto.randomUUID(),
@@ -50,6 +51,7 @@ const hasLetter = (v) => /\p{L}/u.test(v);
 
 export default function InvoiceForm({ userId }) {
   const { id } = useParams();
+  usePageTitle(id ? "تعديل فاتورة" : "فاتورة مبيعات");
   const invoice = useQuery({
     queryKey: queryKeys.invoice(userId, id),
     queryFn: () => getInvoice(id),
@@ -74,6 +76,7 @@ export default function InvoiceForm({ userId }) {
     );
   if (settings.isPending || (id && invoice.isPending)) return <Loading />;
   if (id && !invoice.data) return <ErrorBox error="الفاتورة غير موجودة" />;
+
   return (
     <Editor
       key={id ?? "new"}
